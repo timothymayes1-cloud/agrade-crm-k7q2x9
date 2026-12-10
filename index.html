@@ -98,6 +98,9 @@ textarea.notes{width:100%;min-height:210px;border:1px solid var(--line);border-r
 .quotes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
 .quotes input{width:100%;border:1px solid var(--line);border-radius:8px;padding:7px 9px}
 .hint{color:var(--muted);font-size:12px;text-align:center;margin-top:12px}
+.addbar{display:flex;justify-content:flex-start;margin-bottom:8px}
+.addbtn{background:var(--yellow);color:var(--navy);border:0;border-radius:10px;font-weight:700;font-size:14px;padding:9px 16px;cursor:pointer}
+.addbtn:active{transform:scale(.97)}
 kbd{background:#fff;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 6px;font-size:12px}
 
 /* ---------- SHEET VIEW ---------- */
@@ -219,7 +222,7 @@ th[data-k=type],td:nth-child(5){min-width:150px}th[data-k=contact],td:nth-child(
   .mi{flex-wrap:wrap}
   .sub{position:static;display:none;width:100%;box-shadow:none;border:0;margin:4px 0 0;padding:0 0 0 8px}
   .mi:hover>.sub,.mi.open>.sub{display:block}
-  #sheetView .sheetwrap{max-height:none;height:100%;overflow-x:hidden;overflow-y:auto}
+  #sheetView .sheetwrap{max-height:none;height:calc(100% - 46px);overflow-x:hidden;overflow-y:auto}
   #sheetView{height:100%}
   #sheetView .hint{display:none}
   table{min-width:0;width:100%;table-layout:fixed;font-size:14px}
@@ -354,7 +357,9 @@ function renderChipsOLD(){
 
 function renderRow(){
   const el=document.getElementById("rowView");
-  if(!list.length){el.innerHTML='<div class="empty">No leads match these filters.</div>';return;}
+  const bar='<div class="addbar"><button type="button" id="addLead" class="addbtn" title="Add a new lead">+ Add lead</button></div>';
+  const wire=()=>{const b=document.getElementById("addLead");if(b)b.onclick=addLead;};
+  if(!list.length){el.innerHTML=bar+'<div class="empty">No leads match these filters.</div>';wire();return;}
   const r=list[idx];
   const tcls=r.type==="Property Manager"?"PM":r.type==="Gutter Installer"?"Installer":r.type;
   const href=telHref(r.phone);
@@ -451,7 +456,9 @@ const COLS=[
  ["gutterQuote","Gutter $/ft"],["soffitQuote","Soffit & fascia $/ft"],["homes","Homes / yr"],["source","Source"]];
 function renderSheet(){
   const el=document.getElementById("sheetView");
-  if(!list.length){el.innerHTML='<div class="empty">No leads match these filters.</div>';return;}
+  const bar='<div class="addbar"><button type="button" id="addLead" class="addbtn" title="Add a new lead">+ Add lead</button></div>';
+  const wire=()=>{const b=document.getElementById("addLead");if(b)b.onclick=addLead;};
+  if(!list.length){el.innerHTML=bar+'<div class="empty">No leads match these filters.</div>';wire();return;}
   const head=COLS.map(([k,l,c])=>`<th class="${c||""}" data-k="${k}">${l}<span class="ar">${sortKey===k?(sortDir>0?"▲":"▼"):""}</span></th>`).join("");
   const I=(r,f,ph)=>`<td class="edc"><input class="ed" data-f="${f}" value="${esc(r[f])}" placeholder="${ph||""}"></td>`;
   const rows=list.map((r,i)=>{
@@ -465,16 +472,30 @@ function renderSheet(){
       ${I(r,"contact")}${I(r,"email")}${I(r,"city")}
       <td>${r.statusAt?stampFull(r.statusAt):""}</td>
       ${I(r,"gutterQuote")}${I(r,"soffitQuote")}${I(r,"homes")}${I(r,"source")}</tr>`;}).join("");
-  el.innerHTML=`<div class="sheetwrap"><table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>
+  el.innerHTML=bar+`<div class="sheetwrap"><table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>
    <div class="hint">Click any cell to edit it. Company, phone, status and notes stay frozen on the left while you scroll right. The phone icon dials. Click a Notes button to open that lead\u2019s notes.</div>`;
   el.querySelectorAll("tbody tr").forEach(tr=>{
     const r=data.find(x=>x.id===+tr.dataset.id);
     tr.addEventListener("focusin",()=>{const n=+tr.dataset.i;if(n!==idx){const prev=el.querySelector("tr.sel");if(prev)prev.classList.remove("sel");idx=n;tr.classList.add("sel");}});
     bindEditable(tr,r,["phone","type"]);
   });
+  wire();
   el.querySelectorAll("button[data-n]").forEach(b=>b.onclick=()=>openNotes(+b.dataset.n));
   el.querySelectorAll("select[data-id]").forEach(s=>s.onchange=e=>{idx=+s.closest("tr").dataset.i;setStatus(+s.dataset.id,e.target.value);});
   el.querySelectorAll("a[data-call]").forEach(a=>a.addEventListener("click",()=>logDial(+a.dataset.call)));
+}
+
+function addLead(){
+  let id=Math.floor(Date.now()/1000)-1790000000;           // unique across phones
+  if(splitF==="odd"&&id%2===0)id++;if(splitF==="even"&&id%2===1)id++;   // lands in the current Tim / Jacob split
+  while(data.some(x=>x.id===id))id+=2;
+  const r=normalize({id,company:"",phone:"",status:"Not called",statusAt:"",notes:"",type:typeF!=="All"?typeF:"Builder",contact:"",email:"",city:"",source:"Added by hand",gutterQuote:"",soffitQuote:"",builderType:"",homes:""});
+  data.push(r);q="";statusF="All";
+  const qi=document.getElementById("q");if(qi)qi.value="";
+  save();applyFilters(id);
+  if(MQ.matches){setView("row");const c=document.querySelector('#rowView input[placeholder="Company name"]');if(c){unlockField(c);c.focus();}}
+  else{render();const tr=document.querySelector('#sheetView tr[data-id="'+id+'"]');if(tr){tr.scrollIntoView({block:"center"});const c=tr.querySelector('input[data-f="company"]');if(c)c.focus();}}
+  toast("New lead added. Type the company name.");
 }
 
 function render(){
@@ -613,7 +634,7 @@ function scheduleSync(){if(!SYNC_URL||SYNC_URL.startsWith("__"))return;clearTime
 function dirtyRows(){return data.filter(r=>sent[r.id]!==snap(r));}
 async function flush(){
   if(flushing){scheduleSync();return;}
-  const rows=dirtyRows();if(!rows.length){setDot("ok","Saved");return;}
+  const rows=dirtyRows().filter(r=>String(r.company||"").trim());if(!rows.length){setDot("ok","Saved");return;}   // a new lead waits until it has a company name
   flushing=true;
   try{
     const res=await fetch(SYNC_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({rows:rows.map(r=>{const o={id:r.id};SYNCF.forEach(f=>o[f]=r[f]);return o;})})});
