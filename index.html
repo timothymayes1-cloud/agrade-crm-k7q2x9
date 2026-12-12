@@ -5,18 +5,18 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="A Grade CRM">
+<meta name="apple-mobile-web-app-title" content="A-Grade CRM">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#10243E">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.json">
 
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>A Grade CRM</title>
-<meta name="claude:search" content="Call-list CRM for A Grade Gutters, a Brevard County gutter company. Row-by-row card view with call button, status dropdown, stamped notes, and a sheet view, covering builders, property managers and realtors to call. Also called a dialer or lead tracker.">
+<title>A-Grade CRM</title>
+<meta name="claude:search" content="Call-list CRM for A-Grade Gutters, a Brevard County gutter company. Row-by-row card view with call button, status dropdown, stamped notes, and a sheet view, covering builders, property managers and realtors to call. Also called a dialer or lead tracker.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&family=Graduate&display=swap" rel="stylesheet">
 <style>
 :root{
   --navy:#10243E; --navy2:#1a3556; --yellow:#FFC629; --red:#C4261D;
@@ -31,7 +31,7 @@ header.top{background:var(--navy);color:#fff;padding:10px 18px;display:flex;flex
 header.top{display:grid;grid-template-columns:1fr auto 1fr}
 header.top .dials{justify-self:end}
 .brand{display:flex;align-items:center;gap:10px;font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:22px;letter-spacing:.5px}
-.badge{width:34px;height:34px;background:var(--yellow);color:var(--navy);border-radius:8px;display:grid;place-items:center;font-size:22px;font-weight:700}
+.badge{width:34px;height:34px;background:var(--navy);color:var(--yellow);border:3px solid var(--yellow);border-radius:8px;display:grid;place-items:center;font-family:Graduate,Georgia,serif;font-size:22px;font-weight:400;line-height:1}
 .brand small{display:block;font-family:Barlow,sans-serif;font-weight:500;font-size:11px;color:#9fb2c9;letter-spacing:.3px;margin-top:-2px}
 .seg{display:inline-flex;background:var(--navy2);border-radius:10px;padding:3px}
 .seg button{border:0;background:transparent;color:#cfdbea;padding:7px 14px;border-radius:8px;cursor:pointer;font-weight:600}
@@ -629,7 +629,7 @@ function showKeyBox(msg){
   if(document.getElementById("keyBox"))return;
   const d=document.createElement("div");d.id="keyBox";
   d.style.cssText="position:fixed;inset:0;background:rgba(16,36,62,.85);z-index:99;display:flex;align-items:center;justify-content:center;padding:20px";
-  d.innerHTML='<form style="background:#fff;border-radius:14px;padding:22px;max-width:340px;width:100%;font-family:inherit"><div style="font-weight:800;font-size:20px;color:#10243E;margin-bottom:6px">A Grade CRM</div><div style="margin-bottom:12px;color:#333">'+(msg||"Enter the team passcode")+'</div><input id="keyIn" type="password" autocomplete="off" style="width:100%;padding:12px;font-size:17px;border:2px solid #10243E;border-radius:8px;box-sizing:border-box"><button type="submit" style="margin-top:12px;width:100%;padding:12px;font-size:17px;font-weight:800;background:#FFC629;color:#10243E;border:0;border-radius:8px">Unlock</button></form>';
+  d.innerHTML='<form style="background:#fff;border-radius:14px;padding:22px;max-width:340px;width:100%;font-family:inherit"><div style="font-weight:800;font-size:20px;color:#10243E;margin-bottom:6px">A-Grade CRM</div><div style="margin-bottom:12px;color:#333">'+(msg||"Enter the team passcode")+'</div><input id="keyIn" type="password" autocomplete="off" style="width:100%;padding:12px;font-size:17px;border:2px solid #10243E;border-radius:8px;box-sizing:border-box"><button type="submit" style="margin-top:12px;width:100%;padding:12px;font-size:17px;font-weight:800;background:#FFC629;color:#10243E;border:0;border-radius:8px">Unlock</button></form>';
   document.body.appendChild(d);
   const f=d.querySelector("form");setTimeout(()=>document.getElementById("keyIn").focus(),50);
   f.addEventListener("submit",e=>{e.preventDefault();const v=document.getElementById("keyIn").value.trim();if(!v)return;PASS=v;try{localStorage.setItem(PKEY,PASS);}catch(x){}d.remove();pull();});
