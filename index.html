@@ -17,6 +17,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&family=Graduate&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
 <style>
 :root{
   --navy:#10243E; --navy2:#1a3556; --yellow:#FFC629; --red:#C4261D;
@@ -620,50 +622,61 @@ document.addEventListener("click",e=>{
   idx=+tr.dataset.i;setView("row");
 },true);
 
-// ---------- Google Sheet sync (Apps Script web app) ----------
-const SYNC_URL="https://script.google.com/macros/s/AKfycbyjNXHjxtW6NCgp770VS6S8kpOQNpHrmRD-KmJjOGxTOLSKc2CASFrPOYyp_C0LmAwj/exec";
-const SKEY="agg-crm-sent-v1";
-const PKEY="agg-crm-key-v1";let PASS=localStorage.getItem(PKEY)||"",keyAsked=false;
-function askKey(force){if(keyAsked&&!force)return false;keyAsked=true;showKeyBox();return false;}
+// ---------- Supabase sync (same database and logins as A-Grade Books) ----------
+const CFG=(window.AGB_CONFIG&&AGB_CONFIG.url&&AGB_CONFIG.key)?AGB_CONFIG:null;
+const db=CFG&&window.supabase?window.supabase.createClient(CFG.url,CFG.key):null;
+const SYNC_URL=db?"supabase":"";
+const SKEY="agg-crm-sent-v2";
+const MAPF={company:"company",phone:"phone",status:"status",notes:"notes",type:"type",contact:"contact",email:"email",city:"city",source:"source",gutterQuote:"gutter_quote",soffitQuote:"soffit_quote",builderType:"builder_type",homes:"homes",statusAt:"status_at"};
+let keyAsked=false;
 function showKeyBox(msg){
   if(document.getElementById("keyBox"))return;
   const d=document.createElement("div");d.id="keyBox";
   d.style.cssText="position:fixed;inset:0;background:rgba(16,36,62,.85);z-index:99;display:flex;align-items:center;justify-content:center;padding:20px";
-  d.innerHTML='<form style="background:#fff;border-radius:14px;padding:22px;max-width:340px;width:100%;font-family:inherit"><div style="font-weight:800;font-size:20px;color:#10243E;margin-bottom:6px">A-Grade CRM</div><div style="margin-bottom:12px;color:#333">'+(msg||"Enter the team passcode")+'</div><input id="keyIn" type="password" autocomplete="off" style="width:100%;padding:12px;font-size:17px;border:2px solid #10243E;border-radius:8px;box-sizing:border-box"><button type="submit" style="margin-top:12px;width:100%;padding:12px;font-size:17px;font-weight:800;background:#FFC629;color:#10243E;border:0;border-radius:8px">Unlock</button></form>';
+  d.innerHTML='<form style="background:#fff;border-radius:14px;padding:22px;max-width:340px;width:100%;font-family:inherit"><div style="font-weight:800;font-size:20px;color:#10243E;margin-bottom:6px">A-Grade CRM</div><div style="margin-bottom:12px;color:#333">'+(msg||"Sign in with your A-Grade Books login")+'</div><input id="keyEm" type="email" autocomplete="username" placeholder="Email" style="width:100%;padding:12px;font-size:17px;border:2px solid #10243E;border-radius:8px;box-sizing:border-box;margin-bottom:8px"><input id="keyIn" type="password" autocomplete="current-password" placeholder="Password" style="width:100%;padding:12px;font-size:17px;border:2px solid #10243E;border-radius:8px;box-sizing:border-box"><button type="submit" style="margin-top:12px;width:100%;padding:12px;font-size:17px;font-weight:800;background:#FFC629;color:#10243E;border:0;border-radius:8px">Sign in</button></form>';
   document.body.appendChild(d);
-  const f=d.querySelector("form");setTimeout(()=>document.getElementById("keyIn").focus(),50);
-  f.addEventListener("submit",e=>{e.preventDefault();const v=document.getElementById("keyIn").value.trim();if(!v)return;PASS=v;try{localStorage.setItem(PKEY,PASS);}catch(x){}d.remove();pull();});
+  const f=d.querySelector("form");setTimeout(()=>document.getElementById("keyEm").focus(),50);
+  f.addEventListener("submit",async e=>{e.preventDefault();const em=document.getElementById("keyEm").value.trim(),pw=document.getElementById("keyIn").value;if(!em||!pw)return;
+    const {error}=await db.auth.signInWithPassword({email:em,password:pw});
+    if(error){d.remove();showKeyBox("That didn't work: "+error.message);return;}
+    d.remove();await flush();await pull();});
 }
-const SYNCF=["company","phone","status","notes","type","contact","email","city","source","gutterQuote","soffitQuote","builderType","homes","statusAt"];
+const SYNCF=Object.keys(MAPF);
 function snap(r){return JSON.stringify(SYNCF.map(f=>r[f]==null?"":String(r[f])));}
 let sent=(()=>{try{return JSON.parse(localStorage.getItem(SKEY)||"null");}catch(e){return null;}})();
 if(!sent){sent={};data.forEach(r=>sent[r.id]=snap(r));}
 function persistSent(){try{localStorage.setItem(SKEY,JSON.stringify(sent));}catch(e){}}
 function setDot(c,t){const d=document.getElementById("syncDot");if(d){d.className="sync "+c;d.title=t;}}
 let syncTimer=null,flushing=false;
-function scheduleSync(){if(!SYNC_URL||SYNC_URL.startsWith("__"))return;clearTimeout(syncTimer);setDot("busy","Saving…");syncTimer=setTimeout(flush,1500);}
+function scheduleSync(){if(!db)return;clearTimeout(syncTimer);setDot("busy","Saving…");syncTimer=setTimeout(flush,1500);}
 function dirtyRows(){return data.filter(r=>sent[r.id]!==snap(r));}
+async function signedIn(){const {data:s}=await db.auth.getSession();return !!s.session;}
 async function flush(){
+  if(!db)return;
   if(flushing){scheduleSync();return;}
   const rows=dirtyRows().filter(r=>String(r.company||"").trim());if(!rows.length){setDot("ok","Saved");return;}   // a new lead waits until it has a company name
+  if(!await signedIn()){setDot("off","Sign in needed. Tap this dot.");return;}
   flushing=true;
   try{
-    const res=await fetch(SYNC_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({k:PASS,rows:rows.map(r=>{const o={id:r.id};SYNCF.forEach(f=>o[f]=r[f]);return o;})})});
-    const j=await res.json();if(!j.ok){if(j.error==="auth")setDot("off","Passcode needed. Tap this dot.");throw new Error("save failed");}
-    rows.forEach(r=>sent[r.id]=snap(r));persistSent();setDot("ok","Saved to the Google Sheet");
-  }catch(e){setDot("off","Offline. Changes will send when you are back online.");setTimeout(()=>{if(dirtyRows().length)scheduleSync();},15000);}
+    const out=rows.map(r=>{const o={id:r.id};SYNCF.forEach(f=>{const v=r[f];o[MAPF[f]]=v==null||v===""?null:String(v)});return o;});
+    const {error}=await db.from("leads").upsert(out,{onConflict:"id"});
+    if(error)throw error;
+    rows.forEach(r=>sent[r.id]=snap(r));persistSent();setDot("ok","Saved");
+  }catch(e){setDot("off","Not saved yet: "+(e.message||"offline")+". Will retry.");setTimeout(()=>{if(dirtyRows().length)scheduleSync();},15000);}
   flushing=false;
 }
 function editingNow(){const a=document.activeElement;return modalId!==null||(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.id!=="q"&&a.closest&&a.closest("main"));}
 async function pull(){
-  if(!SYNC_URL||SYNC_URL.startsWith("__"))return;
+  if(!db)return;
+  if(!await signedIn()){setDot("off","Sign in needed. Tap this dot.");showKeyBox();return;}
   try{
-    const res=await fetch(SYNC_URL+"?k="+encodeURIComponent(PASS));const j=await res.json();if(!j.ok){if(j.error==="auth"){setDot("off","Passcode needed. Tap this dot.");showKeyBox(PASS?"That passcode did not work. Try again":"Enter the team passcode");return;}throw 0;}
+    let rowsIn=[];for(let from=0;;from+=1000){const {data:part,error}=await db.from("leads").select("*").eq("archived",false).order("id").range(from,from+999);if(error)throw error;rowsIn=rowsIn.concat(part);if(part.length<1000)break;}
     const keep=list[idx]&&list[idx].id;let changed=false;
-    j.leads.forEach(f=>{
-      const row=data.find(x=>x.id===f.id);
+    rowsIn.forEach(x=>{
+      const f={id:x.id};SYNCF.forEach(k=>f[k]=x[MAPF[k]]==null?"":x[MAPF[k]]);
+      const row=data.find(y=>y.id===f.id);
       if(row&&sent[row.id]!==snap(row))return;           // unsent local edit wins
-      const nr=normalize({id:f.id,company:f.company,phone:f.phone,status:f.status||"Not called",statusAt:f.statusAt,notes:f.notes,type:f.type,contact:f.contact,email:f.email,city:f.city,source:f.source,gutterQuote:f.gutterQuote,soffitQuote:f.soffitQuote,builderType:f.builderType,homes:f.homes});
+      const nr=normalize({...f,status:f.status||"Not called"});
       if(row){if(snap(row)===snap(nr))return;Object.assign(row,nr);}else data.push(nr);
       sent[f.id]=snap(nr);changed=true;
     });
@@ -671,17 +684,17 @@ async function pull(){
     persistSent();try{localStorage.setItem(KEY,JSON.stringify(data));}catch(e){}
     if(changed&&!editingNow()){applyFilters(keep);render();}
     if(!dirtyRows().length)setDot("ok","Up to date");
-  }catch(e){setDot("off","Offline");}
+  }catch(e){setDot("off","Can't reach the database: "+(e.message||"offline"));}
 }
 async function syncInit(){
-  if(!SYNC_URL||SYNC_URL.startsWith("__"))return;
+  if(!db){setDot("off","Not connected: config.js is missing");return;}
   setDot("busy","Loading…");
   await flush();await pull();
   setInterval(()=>{if(!document.hidden&&!editingNow())pull();},40000);
   document.addEventListener("visibilitychange",()=>{if(!document.hidden&&!editingNow())pull();});
 }
 
-document.getElementById("syncDot").addEventListener("click",()=>showKeyBox());
+document.getElementById("syncDot").addEventListener("click",async()=>{if(db&&!await signedIn())showKeyBox();else pull();});
 applyFilters();render();lockAll();syncInit();
 </script>
 </body>
