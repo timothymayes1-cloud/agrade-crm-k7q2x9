@@ -296,7 +296,7 @@ th[data-k=type],td:nth-child(5){min-width:150px}th[data-k=contact],td:nth-child(
 
 <script>
 const STATUSES=["Not called","No answer","Left voicemail","Talked","Interested","Partner signed","Not interested","Wrong number"];
-const TYPES=[["All","All"],["Builder","Builders"],["Property Manager","Property managers"],["Realtor","Realtors"],["Gutter Installer","Gutter installers"],["Pool Service","Pool service"],["Lawn Care","Lawn care"],["Irrigation","Irrigation"],["Solar","Solar"],["Fencing","Fencing"],["Landscaper","Landscapers"],["Pressure Washing","Pressure washing"],["Painter","Painters"],["Pest Control","Pest control"],["Roofer","Roofers"]];
+const TYPES=[["All","All"],["Permit","Permit leads"],["Builder","Builders"],["Property Manager","Property managers"],["Realtor","Realtors"],["Gutter Installer","Gutter installers"],["Pool Service","Pool service"],["Lawn Care","Lawn care"],["Irrigation","Irrigation"],["Solar","Solar"],["Fencing","Fencing"],["Landscaper","Landscapers"],["Pressure Washing","Pressure washing"],["Painter","Painters"],["Pest Control","Pest control"],["Roofer","Roofers"]];
 const SEED=[];
 
 function syncNotes(r){r.notes=r.log.map(e=>(e.t?e.t+" \u2013 ":"")+e.text).join("\n");}
@@ -326,6 +326,44 @@ function stampNow(){return new Date().toLocaleString("en-US",{month:"numeric",da
 function stampFull(iso){return new Date(iso).toLocaleString("en-US",{weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});}
 function telHref(p){const d=(p||"").replace(/[^\d]/g,"");return d?("tel:+"+(d.length===10?"1":"")+d):"";}
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));}
+// ---------- Link permit leads to builders/roofers already in the CRM (same phone, email or company name) ----------
+const FREE_DOM=new Set(["gmail.com","yahoo.com","aol.com","outlook.com","icloud.com","hotmail.com","cfl.rr.com","bellsouth.net","comcast.net","att.net","live.com","msn.com"]);
+function ckey(n){return String(n||"").toLowerCase().split(/\bd\/?b\/?a\b/).pop().replace(/[^a-z0-9 ]/g," ").replace(/\b(inc|llc|l l c|corp|co|company|corporation|of|the|fl|florida|services?|construction|contracting|contractors?|group|enterprises?|roofing|roof|builders?|homes?|building|and|cc|ccc)\b/g," ").replace(/\s+/g," ").trim();}
+function pdig(p){const d=String(p||"").replace(/\D/g,"");return d.length>=10?d.slice(-10):"";}
+function crmIndex(){
+  const ph={},em={},dom={},nm={};
+  data.forEach(r=>{if(r.type==="Permit")return;
+    const d=pdig(r.phone);if(d&&!ph[d])ph[d]=r;
+    const e=String(r.email||"").trim().toLowerCase();
+    if(e.includes("@")){if(!em[e])em[e]=r;const dm=e.split("@")[1];if(!FREE_DOM.has(dm)&&!dom[dm])dom[dm]=r;}
+    const k=ckey(r.company);if(k.length>=3&&!nm[k])nm[k]=r;});
+  return {ph,em,dom,nm};
+}
+function contractorMatch(p,ix){
+  if(p.type!=="Permit")return null;
+  const d=pdig(p.phone);if(d&&ix.ph[d])return {lead:ix.ph[d],how:"same phone"};
+  const e=String(p.email||"").trim().toLowerCase();
+  if(e&&ix.em[e])return {lead:ix.em[e],how:"same email"};
+  if(e.includes("@")&&ix.dom[e.split("@")[1]])return {lead:ix.dom[e.split("@")[1]],how:"same email domain"};
+  for(const c of String(p.builderType||"").split(";")){const k=ckey(c);if(k.length>=3&&ix.nm[k])return {lead:ix.nm[k],how:"similar name, check"};}
+  return null;
+}
+function jobVal(r){const m=String(r.notes||"").match(/Job value: \$([\d,]+)/);return m?+m[1].replace(/,/g,""):0;}
+function money(n){return n>=1e6?"$"+(n/1e6).toFixed(1)+"M":n>=1e3?"$"+Math.round(n/1e3)+"K":"$"+n;}
+function permitLinkedIds(){const ix=crmIndex(),ids=new Set();data.forEach(p=>{const m=contractorMatch(p,ix);if(m)ids.add(m.lead.id);});return ids;}
+function inType(r,v,linked){return r.type===v||(v==="Permit"&&linked.has(r.id));}
+function openLead(id){typeF="All";statusF="All";splitF="All";q="";const qi=document.getElementById("q");if(qi)qi.value="";applyFilters(id);render();window.scrollTo({top:0});}
+function crmLinkHTML(r){
+  const ix=crmIndex();
+  if(r.type==="Permit"){const m=contractorMatch(r,ix);if(!m)return "";
+    return `<dt>In CRM</dt><dd><a href="#" class="jump" data-id="${m.lead.id}">${esc(m.lead.company)}</a> · ${esc(m.lead.type)} · ${esc(m.lead.status)} <small style="color:var(--muted)">(${m.how})</small></dd>`;}
+  const ps=data.filter(p=>p.type==="Permit"&&(contractorMatch(p,ix)||{}).lead===r);
+  if(!ps.length)return "";
+  const tot=ps.reduce((a,p)=>a+jobVal(p),0);
+  ps.sort((a,b)=>jobVal(b)-jobVal(a));
+  return `<dt>Permit jobs</dt><dd><b>${ps.length}</b> recent permit${ps.length>1?"s":""}${tot?` · ${money(tot)} in jobs`:""}<br>${ps.slice(0,8).map(p=>`<a href="#" class="jump" data-id="${p.id}">${esc(p.company)}</a>${jobVal(p)?" "+money(jobVal(p)):""}`).join("<br>")}${ps.length>8?`<br><small>+${ps.length-8} more under Permit leads</small>`:""}</dd>`;
+}
+
 const PH='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.6 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.6 3.6a1 1 0 0 1-.25 1z"/></svg>';
 const LEFT='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>';
 const RIGHT='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>';
@@ -345,7 +383,8 @@ function logDial(id){
 
 function applyFilters(keepId){
   const ql=q.trim().toLowerCase();
-  list=data.filter(r=>(typeF==="All"||r.type===typeF)&&(statusF==="All"||r.status===statusF)&&(splitF==="All"||(splitF==="odd"?r.id%2===1:r.id%2===0))&&(!ql||[r.company,r.contact,r.notes,r.city,r.email,r.phone].join(" ").toLowerCase().includes(ql)));
+  const linked=typeF==="Permit"?permitLinkedIds():new Set();
+  list=data.filter(r=>(typeF==="All"||inType(r,typeF,linked))&&(statusF==="All"||r.status===statusF)&&(splitF==="All"||(splitF==="odd"?r.id%2===1:r.id%2===0))&&(!ql||[r.company,r.contact,r.notes,r.city,r.email,r.phone].join(" ").toLowerCase().includes(ql)));
   if(sortKey){list=list.slice().sort((a,b)=>String(a[sortKey]||"").localeCompare(String(b[sortKey]||""),undefined,{numeric:true})*sortDir);}
   if(keepId){const i=list.findIndex(r=>r.id===keepId);idx=i>=0?i:0;}else idx=0;
   if(idx>=list.length)idx=Math.max(0,list.length-1);
@@ -396,6 +435,8 @@ function renderRow(){
           <dt>Email</dt><dd>${E("email","Add email")}</dd>
           <dt>City</dt><dd>${E("city","Add city")}</dd>
           ${isB?`<dt>Builder type</dt><dd>${E("builderType","Production, custom…")}</dd><dt>Homes / year</dt><dd>${E("homes","e.g. 40")}</dd>`:""}
+          ${r.type==="Permit"?`<dt>Contractor</dt><dd>${E("builderType","Contractor on the permit")}</dd>`:""}
+          ${crmLinkHTML(r)}
           <dt>Source</dt><dd>${E("source","Add source link")}${r.source&&r.source.startsWith("http")?` <a href="${esc(r.source)}" target="_blank" rel="noopener">Open</a>`:""}</dd>
         </dl>
         ${isQ?`<div class="quotes"><div><p class="lbl">Gutter quote ($/ft)</p>${E("gutterQuote","e.g. 6.00")}</div><div><p class="lbl">Soffit &amp; fascia ($/ft)</p>${E("soffitQuote","e.g. 4.75")}</div></div>`:""}
@@ -415,6 +456,7 @@ function renderRow(){
   const cp=$("#copyPh");if(cp)cp.onclick=()=>{try{navigator.clipboard.writeText(r.phone).then(()=>toast("Number copied"),()=>toast(r.phone));}catch(e){toast(r.phone);}};
   bindEditable(el,r,["phone","type"]);
   bindLog($("#bubbles"),r,()=>renderRow());
+  el.querySelectorAll(".jump").forEach(a=>a.onclick=e=>{e.preventDefault();openLead(+a.dataset.id);});
   $("#addNote").onclick=()=>{addNote(r);renderRow();const t=el.querySelector("#bubbles textarea");if(t){unlockField(t);t.focus();}};
 }
 function bubblesHTML(r){
@@ -528,7 +570,7 @@ document.addEventListener("keydown",e=>{
 
 // ---------- Search button + cascading Sort by menu ----------
 const MENU=[
- {label:"Industry",key:"type",opts:()=>[["All","All industries",data.length]].concat(TYPES.slice(1).map(([v,l])=>[v,l,data.filter(r=>r.type===v).length]))},
+ {label:"Industry",key:"type",opts:()=>{const lk=permitLinkedIds();return [["All","All industries",data.length]].concat(TYPES.slice(1).map(([v,l])=>[v,l,data.filter(r=>inType(r,v,lk)).length]));}},
  {label:"Status",key:"status",opts:()=>[["All","All statuses",data.length]].concat(STATUSES.map(s=>[s,s,data.filter(r=>r.status===s).length]))},
  {label:"Split (Tim / Jacob)",key:"split",opts:()=>[["All","Everyone",data.length],["odd","Odd rows (Tim)",data.filter(r=>r.id%2===1).length],["even","Even rows (Jacob)",data.filter(r=>r.id%2===0).length]]},
  {label:"Company",key:"company",opts:()=>[["asc","A to Z"],["desc","Z to A"]]},
