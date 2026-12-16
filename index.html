@@ -564,7 +564,8 @@ async function printDoc(){
   $('#print').innerHTML=docSheet(d);
   setTimeout(()=>{window.print();document.title=old},300);
 }
-const docLink=d=>new URL('client.html',location.href).href+'#t='+d.share_token;
+const MY='https://my.agradegutters.com/';
+const docLink=d=>d.short_code?MY+d.short_code:new URL('client.html',location.href).href+'#t='+d.share_token;
 const bookLink=()=>new URL('book.html',location.href).href;
 const firstName=c=>((c&&c.name)||'').split(' ')[0];
 const smsHref=(phone,body)=>{const d=String(phone||'').replace(/[^\d]/g,'');return `sms:${d.length===10?'+1'+d:d}?&body=${encodeURIComponent(body)}`};
@@ -942,7 +943,7 @@ const JOB_STATUS={scheduled:'Scheduled',accepted:'Sub accepted',submitted:'Photo
 const JOB_COLOR={scheduled:'#5B6B80',accepted:'#10243E',submitted:'#FFC629',rejected:'#C4261D',approved:'#2f8f4e',paid:'#2f8f4e',canceled:'#C9D0D8'};
 function jobStatus(j){if(j.status==='approved'&&j.bill_id&&byId('bills',j.bill_id)?.status==='paid')return 'paid';return j.status||'scheduled'}
 const photoKinds=()=>String(SET.photo_kinds||'After').split(',').map(s=>s.trim()).filter(Boolean);
-const portalUrl=v=>new URL('sub.html',location.href).href+'#t='+v.portal_token;
+const portalUrl=v=>v.short_code?MY+v.short_code:new URL('sub.html',location.href).href+'#t='+v.portal_token;
 function distM(a,b,c,d){if([a,b,c,d].some(x=>x===null||x===undefined||x===''))return null;const R=6371000,t=x=>x*Math.PI/180;const h=Math.sin(t(c-a)/2)**2+Math.cos(t(a))*Math.cos(t(c))*Math.sin(t(d-b)/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
 const fmtDist=m=>m===null||m===undefined?'no location':m<1000?Math.round(m*3.281)+' ft':(m/1609).toFixed(1)+' mi';
 async function copyText(t){try{await navigator.clipboard.writeText(t);toast('Link copied')}catch(e){prompt('Copy this link:',t)}}
