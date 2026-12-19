@@ -612,6 +612,12 @@ function pageClients(){
 }
 
 /* ---------- BILLS & VENDORS ---------- */
+function subAddForm(){
+  formModal('Add sub',[{k:'name',label:'Name (person or company)',req:true},{k:'phone',label:'Cell phone',req:true}],null,
+    async x=>{if(x.phone.replace(/\D/g,'').length<10)throw new Error('Enter a 10-digit cell phone.');
+      const r=await ins('vendors',{name:x.name.trim(),phone:x.phone.trim(),kind:'Subcontractor',status:'pending',...(MODE==='demo'?{portal_token:uid(),papers_key:uid()}:{})});
+      setTimeout(()=>{subView(r.id);toast('Added. Tap Text setup link to send it.')},60)});
+}
 function vendorForm(v){
   formModal(v?'Edit vendor / sub':'New vendor / sub',[
     {k:'name',label:'Name',req:true},{k:'kind',label:'Type',type:'select',options:['Vendor','Subcontractor'],def:'Vendor'},
@@ -727,7 +733,7 @@ function pageBills(mode){
   const show=FILT.bills||'open';
   const yr=thisYear();
   const bills=S.bills.filter(b=>show==='all'||(show==='open'?b.status!=='paid':b.status==='paid')).sort((a,b)=>(a.due_date||'').localeCompare(b.due_date||''));
-  if(mode==='subs')return shell('subs',`<div class="row between"><h1>Subcontractors</h1><button class="btn y" onclick="vendorForm()">+ Sub / vendor</button></div>${VENDTBL()}`);
+  if(mode==='subs')return shell('subs',`<div class="row between"><h1>Subcontractors</h1><div class="row"><button class="btn ghost" onclick="vendorForm()">+ Vendor</button><button class="btn y" onclick="subAddForm()">+ Add sub</button></div></div>${VENDTBL()}`);
   shell('bills',`<div class="row between"><h1>Bills</h1><div class="row"><select onchange="FILT.bills=this.value;route()">${opts([['open','Open bills'],['paid','Paid bills'],['all','All bills']],show)}</select><button class="btn y" onclick="billForm()">+ Bill</button></div></div>
   <div class="card scroll"><table><tr><th>Vendor</th><th>Bill #</th><th>Date</th><th>Due</th><th>Category</th><th class="r">Amount</th><th>Status</th><th></th></tr>
   ${bills.map(b=>{const late=b.status!=='paid'&&b.due_date&&b.due_date<today();return `<tr><td class="click" onclick="billForm(byId('bills','${b.id}'))"><b>${esc(byId('vendors',b.vendor_id)?.name||'')}</b></td><td>${esc(b.bill_number||'')}</td><td>${fmtDate(b.bill_date)}</td><td>${fmtDate(b.due_date)}</td><td>${esc(b.category||'')}</td><td class="r mono">${money(b.amount)}</td>
