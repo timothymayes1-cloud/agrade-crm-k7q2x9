@@ -110,6 +110,7 @@ const PAPERS=[
   {k:'insurance',name:'Insurance certificate',help:'Ask your insurance agent to email it to office@agradegutters.com. A-Grade adds it here.',req:true,agent:true}];
 const fmtD=d=>d?new Date(d.slice(0,10)+'T12:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):'';
 const lastPaper=k=>(DATA.papers||[]).filter(p=>p.kind===k).slice(-1)[0];
+const papersExpired=()=>PAPERS.some(p=>{const x=lastPaper(p.k);return x&&x.expires&&x.expires<today()});
 const infoDone=()=>!!(DATA.first_name&&DATA.last_name&&DATA.phone&&DATA.email&&DATA.zelle);
 function papersDone(){return PAPERS.filter(p=>p.req&&lastPaper(p.k)).length+(infoDone()?1:0)}
 const PAPERS_TOTAL=PAPERS.filter(p=>p.req).length+1;
@@ -216,7 +217,7 @@ function render(){
     ${j.notes?`<div class="muted"><b>Notes:</b> ${esc(j.notes)}</div>`:''}
     <div class="row" style="align-items:center;margin-top:6px"><div><span class="muted">Your pay</span><div class="price">${money(j.sub_price)}</div></div>
       ${j.address?`<a class="btn ghost" style="margin:0" target="_blank" href="https://maps.google.com/?daddr=${encodeURIComponent(j.address)}">Directions</a>`:''}</div>
-    ${j.status==='scheduled'?`<button class="btn" onclick="accept('${j.id}')">Accept job</button>`:''}
+    ${j.status==='scheduled'?(papersExpired()?`<div class="res bad">Renew your expired papers to accept this job.</div>`:`<button class="btn" onclick="accept('${j.id}')">Accept job</button>`):''}
     ${!['approved','paid'].includes(j.status)?kinds.map(k=>{const p=last(k);return `
       <label class="btn y" onclick="POS['${j.id}']=getPos()">${p?'Retake':'Take'} ${esc(k)} photo<input type="file" accept="image/*" capture="environment" onchange="snap('${j.id}','${esc(k)}',this.files[0],'${j.upload_key}')"></label>
       ${p&&p.source==='owner'?`<div class="res ok">${esc(k)} photo: ✓ taken by A-Grade</div>`:p?`<div class="res ${p.passed?'ok':p.passed===false?'bad':'wait'}">${esc(k)} photo: ${p.passed?`✓ sent (${fmtDist(p.distance_m)} from the address)`:p.passed===false?`✗ taken ${fmtDist(p.distance_m)} from the address. Take it at the job.`:'sent, location not checked'}</div>`:''}`}).join(''):''}

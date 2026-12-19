@@ -347,7 +347,7 @@ async function submitForm(e){
 async function doArchive(t,id,label,go){if(!confirm(`Archive this ${label}? It disappears from lists but stays in the database.`))return;try{await archive(t,id);closeModal();toast('Archived');if(go){DOC=null;location.hash=go}else route()}catch(e){toast(e.message,true)}}
 
 /* ---------- HOME ---------- */
-function pageHomeBlank(){shell('home',`<h1>Home</h1><div class="card muted">Coming soon. Use Sales, Operations or Finance above.</div>`)}
+function pageHomeBlank(){shell('home',`<h1>Home</h1>${subExpiringHtml()}<div class="card muted">Coming soon. Use Sales, Operations or Finance above.</div>`)}
 function pageHome(){
   const yr=thisYear();
   const banks=S.accounts.filter(a=>a.kind==='bank'),cards=S.accounts.filter(a=>a.kind==='credit');
@@ -371,6 +371,7 @@ function pageHome(){
   </div>
   <div class="two">
    <div class="card"><h3>Needs attention</h3>
+    ${subExpiringHtml(false)}
     ${S.requests.filter(r=>r.status==='new').length?`<p><a href="#followups"><b>${S.requests.filter(r=>r.status==='new').length} new booking request${S.requests.filter(r=>r.status==='new').length===1?'':'s'}</b></a></p>`:''}
     ${S.documents.filter(d=>d.kind==='estimate'&&d.status==='approved'&&d.approved_at&&!S.jobs.some(j=>j.document_id===d.id)).map(d=>`<p><a href="#doc/${d.id}">Estimate #${d.number}</a> ${esc(clientName(d.client_id))}: <b>approved online, schedule the job</b></p>`).join('')}
     ${followups().length?`<p><a href="#followups">${followups().length} message${followups().length===1?'':'s'} to send</a> (reminders, follow-ups, reviews)</p>`:''}
@@ -637,6 +638,16 @@ function subMissing(v){const m=[];if(!subInfoDone(v))m.push('Their info (name, p
     if(!d||(k==='insurance'&&d.source!=='owner'))m.push(k==='insurance'?'Insurance certificate from their agent':name);
     else if(hasExp&&!d.expires)m.push(name+' expiry date');}
   return m}
+function subExpiring(){const lim=new Date(Date.now()+30*864e5).toISOString().slice(0,10),out=[];
+  for(const v of S.vendors.filter(v=>v.kind==='Subcontractor'&&!v.archived&&v.status==='active'))
+    for(const k of ['insurance','workers_comp']){const d=subDoc(v,k);if(d&&d.expires&&d.expires<=lim)out.push({v,k,d,gone:d.expires<today()})}
+  return out.sort((a,b)=>a.d.expires.localeCompare(b.d.expires))}
+const subRenewMsg=(v,k,d)=>{const when=(d.expires<today()?'expired ':'expires ')+fmtDate(d.expires),hi=`Hi ${v.first_name||(v.name||'').split(' ')[0]}, it's A-Grade Gutters. `;
+  return k==='insurance'?hi+`Your insurance certificate ${when}. Please ask your insurance agent to email the new one to ${SET.email} so you keep getting jobs.`
+    :hi+`Your workers' comp ${when}. Upload the new one here so you keep getting jobs: ${portalUrl(v)}`};
+function subExpiringHtml(card=true){const x=subExpiring();if(!x.length)return '';
+  const rows=x.map(({v,k,d,gone})=>`<p><a href="javascript:subView('${v.id}')"><b>${esc(v.name)}</b></a>: ${k==='insurance'?'insurance':"workers' comp"} <b class="${gone?'neg':''}">${gone?'expired':'expires'} ${fmtDate(d.expires)}</b>${gone?' (blocked from new jobs)':''} ${v.phone?`<a class="btn sm ghost" href="${smsHref(v.phone,subRenewMsg(v,k,d))}">Text</a>`:''}</p>`).join('');
+  return card?`<div class="card"><h3>Sub papers expiring</h3>${rows}</div>`:rows}
 const subReady=v=>!subMissing(v).length&&!subExpired(v).length;
 async function subRecheck(vid,before){
   if(MODE==='supabase'){const {data,error}=await sb.from('vendors').select('*').eq('id',vid).single();if(!error&&data){const i=S.vendors.findIndex(x=>x.id===vid);if(i>=0)S.vendors[i]=data}}
@@ -733,7 +744,7 @@ function pageBills(mode){
   const show=FILT.bills||'open';
   const yr=thisYear();
   const bills=S.bills.filter(b=>show==='all'||(show==='open'?b.status!=='paid':b.status==='paid')).sort((a,b)=>(a.due_date||'').localeCompare(b.due_date||''));
-  if(mode==='subs')return shell('subs',`<div class="row between"><h1>Subcontractors</h1><div class="row"><button class="btn ghost" onclick="vendorForm()">+ Vendor</button><button class="btn y" onclick="subAddForm()">+ Add sub</button></div></div>${VENDTBL()}`);
+  if(mode==='subs')return shell('subs',`<div class="row between"><h1>Subcontractors</h1><div class="row"><button class="btn ghost" onclick="vendorForm()">+ Vendor</button><button class="btn y" onclick="subAddForm()">+ Add sub</button></div></div>${subExpiringHtml()}${VENDTBL()}`);
   shell('bills',`<div class="row between"><h1>Bills</h1><div class="row"><select onchange="FILT.bills=this.value;route()">${opts([['open','Open bills'],['paid','Paid bills'],['all','All bills']],show)}</select><button class="btn y" onclick="billForm()">+ Bill</button></div></div>
   <div class="card scroll"><table><tr><th>Vendor</th><th>Bill #</th><th>Date</th><th>Due</th><th>Category</th><th class="r">Amount</th><th>Status</th><th></th></tr>
   ${bills.map(b=>{const late=b.status!=='paid'&&b.due_date&&b.due_date<today();return `<tr><td class="click" onclick="billForm(byId('bills','${b.id}'))"><b>${esc(byId('vendors',b.vendor_id)?.name||'')}</b></td><td>${esc(b.bill_number||'')}</td><td>${fmtDate(b.bill_date)}</td><td>${fmtDate(b.due_date)}</td><td>${esc(b.category||'')}</td><td class="r mono">${money(b.amount)}</td>
@@ -1150,7 +1161,7 @@ function pageJob(id){
    <div>
     <div class="two"><label class="f">Date<input type="date" id="j_scheduled_date" value="${j.scheduled_date||''}"></label>
      <label class="f">Status<select id="j_status">${opts(Object.keys(JOB_STATUS).filter(k=>k!=='paid').map(k=>[k,JOB_STATUS[k]]),j.status)}</select></label></div>
-    <div class="two"><label class="f">Subcontractor<select id="j_vendor_id">${opts(subs.map(x=>[x.id,x.name+(x.status==='active'?'':' (setup not finished)')]),j.vendor_id,'Not assigned')}</select></label>
+    <div class="two"><label class="f">Subcontractor<select id="j_vendor_id">${opts(subs.map(x=>[x.id,x.name+(x.status==='paused'?' (paused)':x.status!=='active'?' (setup not finished)':subExpired(x).length?' (papers expired)':'')]),j.vendor_id,'Not assigned')}</select></label>
      <label class="f">Sub's price<input type="number" step="any" id="j_sub_price" value="${num(j.sub_price)}"></label></div>
     <label class="f">Repeat visit<select id="j_repeat_months">${opts([['3','Every 3 months'],['6','Every 6 months'],['12','Every year']],j.repeat_months?String(j.repeat_months):'','One time')}</select></label>
     ${j.next_job_id&&byId('jobs',j.next_job_id)?`<p class="muted">Next visit: <a href="#job/${j.next_job_id}">${fmtDate(byId('jobs',j.next_job_id).scheduled_date)}</a></p>`:j.repeat_months?'<p class="muted">The next visit is added to the calendar when you approve this job.</p>':''}
