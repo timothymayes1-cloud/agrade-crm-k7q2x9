@@ -48,12 +48,13 @@ input[type=file]{display:none}
 .paper:first-of-type{border-top:0}
 .paper .nm{font-weight:700}.paper .st{font-size:14px}
 .paper .go{margin-left:auto;flex:0 0 auto}
+.paper>div:first-child{flex:1;min-width:0}
 .paper .btn{margin:0;padding:10px 14px;font-size:16px;width:auto}
 .ok{color:var(--green)}.no{color:var(--red)}
 .exp{display:block;font-size:14px;color:var(--soft);margin-top:4px}
 .exp input{font:inherit;font-size:15px;padding:4px 6px;border:1px solid var(--line);border-radius:6px}
-.zel{display:flex;gap:8px;margin-top:8px}.zel input{flex:1;font:inherit;padding:10px;border:1px solid var(--line);border-radius:8px}
-.zel .btn{margin:0;width:auto}
+.info label{display:block;font-size:14px;color:var(--soft);margin-top:8px}
+.info input{display:block;width:100%;font:inherit;font-size:16px;color:var(--navy);padding:10px;border:1px solid var(--line);border-radius:8px;margin-top:3px}
 .bar{height:8px;background:var(--mist);border-radius:8px;overflow:hidden;margin:6px 0 4px}.bar div{height:100%;background:var(--yellow)}
 </style>
 </head>
@@ -87,11 +88,11 @@ const Demo={
     const jobs=(d.jobs||[]).filter(j=>j.vendor_id===v.id&&!j.archived&&j.status!=='canceled').map(j=>{const b=(d.bills||[]).find(b=>b.id===j.bill_id);
       return {...j,status:j.status==='approved'&&b?.status==='paid'?'paid':j.status,photos:(d.photos||[]).filter(p=>p.job_id===j.id&&!p.archived).map(p=>({kind:p.kind,passed:p.passed,distance_m:p.distance_m==null?null:Math.round(p.distance_m),created_at:p.created_at,source:p.source}))}});
     jobs.sort((a,b)=>(a.scheduled_date||'9').localeCompare(b.scheduled_date||'9'));
-    return {name:v.name,status:v.status||'pending',zelle:v.zelle||'',papers_key:v.papers_key||v.id,papers:(d.vendor_docs||[]).filter(p=>p.vendor_id===v.id&&!p.archived),kinds:(d.settings&&d.settings.photo_kinds)||'After',jobs}},
+    return {name:v.name,status:v.status||'pending',first_name:v.first_name||'',last_name:v.last_name||'',phone:v.phone||'',email:v.email||'',zelle:v.zelle||'',papers_key:v.papers_key||v.id,papers:(d.vendor_docs||[]).filter(p=>p.vendor_id===v.id&&!p.archived),kinds:(d.settings&&d.settings.photo_kinds)||'After',jobs}},
   addPaper(kind,path,name,type,exp){const d=this.load();const v=d.vendors.find(x=>x.portal_token===TOKEN);d.vendor_docs=d.vendor_docs||[];
     if(kind!=='other')d.vendor_docs.forEach(p=>{if(p.vendor_id===v.id&&p.kind===kind)p.archived=true});
     d.vendor_docs.push({id:uid(),created_at:new Date().toISOString(),archived:false,vendor_id:v.id,kind,path,file_name:name,content_type:type,expires:exp||null,source:'sub'});this.save(d)},
-  setZelle(z){const d=this.load();const v=d.vendors.find(x=>x.portal_token===TOKEN);v.zelle=z.trim()||null;this.save(d)},
+  setInfo(f){const d=this.load();const v=d.vendors.find(x=>x.portal_token===TOKEN);Object.assign(v,{first_name:f.first,last_name:f.last,phone:f.phone,email:f.email,zelle:f.zelle});this.save(d)},
   accept(id){const d=this.load();const j=d.jobs.find(x=>x.id===id);if(j&&j.status==='scheduled')j.status='accepted';this.save(d)},
   add(id,kind,path,pos,ex){const d=this.load();const j=d.jobs.find(x=>x.id===id);
     const d1=pos?distM(j.lat,j.lng,pos.lat,pos.lng):null,d2=ex?distM(j.lat,j.lng,ex.lat,ex.lng):null;const dd=[d1,d2].filter(x=>x!==null).sort((a,b)=>a-b)[0]??null;const ok=dd===null?null:dd<=200;
@@ -110,7 +111,8 @@ const PAPERS=[
   {k:'license',name:'License',help:'Only if you have a contractor or business license',req:false,exp:true}];
 const fmtD=d=>d?new Date(d.slice(0,10)+'T12:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):'';
 const lastPaper=k=>(DATA.papers||[]).filter(p=>p.kind===k).slice(-1)[0];
-function papersDone(){return PAPERS.filter(p=>p.req&&lastPaper(p.k)).length+(DATA.zelle?1:0)}
+const infoDone=()=>!!(DATA.first_name&&DATA.last_name&&DATA.phone&&DATA.email&&DATA.zelle);
+function papersDone(){return PAPERS.filter(p=>p.req&&lastPaper(p.k)).length+(infoDone()?1:0)}
 const PAPERS_TOTAL=PAPERS.filter(p=>p.req).length+1;
 function papersHtml(setup){
   const rows=PAPERS.map(p=>{const have=lastPaper(p.k);const expired=have&&have.expires&&have.expires<today();
@@ -123,9 +125,17 @@ function papersHtml(setup){
   return `<div class="card">
     ${setup?`<h2>Finish your setup</h2><p class="muted" style="margin-top:0">Take a photo of each paper or pick a file. Once A-Grade has your insurance certificate and approves you, jobs show up here.</p>
     <div class="bar"><div style="width:${Math.round(done/PAPERS_TOTAL*100)}%"></div></div><div class="muted">${done} of ${PAPERS_TOTAL} done</div>`:''}
+    <div class="paper" style="display:block"><div class="nm">Your info ${infoDone()?'<span class="ok">✓</span>':''}</div>
+      <div class="info">
+       <label>First name<input id="i_first" autocomplete="given-name" value="${esc(DATA.first_name||'')}"></label>
+       <label>Last name<input id="i_last" autocomplete="family-name" value="${esc(DATA.last_name||'')}"></label>
+       <label>Cell phone<input id="i_phone" type="tel" inputmode="tel" autocomplete="tel" value="${esc(DATA.phone||'')}"></label>
+       <label>Email<input id="i_email" type="email" inputmode="email" autocomplete="email" value="${esc(DATA.email||'')}"></label>
+       <label>Zelle (the phone number or email you get paid at)<input id="i_zelle" autocomplete="off" value="${esc(DATA.zelle||'')}"></label>
+      </div>
+      <button class="btn ${infoDone()?'ghost':'y'}" onclick="saveInfo()">Save my info</button><div id="pres-info"></div></div>
     ${rows}
-    <div class="paper" style="display:block"><div class="nm">Zelle for pay</div><div class="st muted">The phone number or email you get paid at by Zelle</div>
-      <div class="zel"><input id="zelle" inputmode="email" autocomplete="off" placeholder="Phone or email" value="${esc(DATA.zelle||'')}"><button class="btn ${DATA.zelle?'ghost':'y'}" onclick="saveZelle()">Save</button></div><div id="pres-zelle"></div></div>
+
   </div>`;
 }
 function paperMsg(k,msg,cls){const el=document.getElementById('pres-'+k);if(el)el.innerHTML=`<div class="res ${cls}">${esc(msg)}</div>`}
@@ -147,11 +157,18 @@ async function addPaper(kind,file){
     await load();paperMsg(kind,'✓ Got it.','ok');
   }catch(e){paperMsg(kind,'Could not send: '+e.message,'bad')}
 }
-async function saveZelle(){
-  const z=$('#zelle').value.trim();
-  if(z&&!/@/.test(z)&&z.replace(/\D/g,'').length<10){paperMsg('zelle','Enter a 10-digit phone number or an email.','bad');return}
-  try{if(sb){const {error}=await sb.rpc('portal_set_zelle',{p_token:TOKEN,p_zelle:z});if(error)throw error}else Demo.setZelle(z);
-    await load();paperMsg('zelle','✓ Saved.','ok')}catch(e){paperMsg('zelle','Could not save: '+e.message,'bad')}
+async function saveInfo(){
+  const v=k=>document.getElementById('i_'+k).value.trim();
+  const f={first:v('first'),last:v('last'),phone:v('phone'),email:v('email'),zelle:v('zelle')};
+  const digits=x=>x.replace(/\D/g,'');
+  if(!f.first||!f.last){paperMsg('info','Enter your first and last name.','bad');return}
+  if(digits(f.phone).length<10){paperMsg('info','Enter a 10-digit cell phone number.','bad');return}
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email)){paperMsg('info','Enter a valid email.','bad');return}
+  if(!f.zelle){f.zelle=f.phone}
+  if(!/@/.test(f.zelle)&&digits(f.zelle).length<10){paperMsg('info','For Zelle, enter a 10-digit phone number or an email.','bad');return}
+  try{if(sb){const {error}=await sb.rpc('portal_set_info',{p_token:TOKEN,p_first:f.first,p_last:f.last,p_phone:f.phone,p_email:f.email,p_zelle:f.zelle});if(error)throw error}
+    else Demo.setInfo(f);
+    await load();paperMsg('info','✓ Saved.','ok')}catch(e){paperMsg('info','Could not save: '+e.message,'bad')}
 }
 
 /* photo helpers */

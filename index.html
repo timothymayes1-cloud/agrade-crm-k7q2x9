@@ -625,17 +625,18 @@ function vendorForm(v){
 const SUB_PAPERS=[['photo_id','Photo ID',true,false],['w9','W-9',true,false],['workers_comp',"Workers' comp or exemption",true,true],['insurance','Insurance certificate',true,true],['license','License',false,true]];
 const subDocs=v=>S.vendor_docs.filter(d=>d.vendor_id===v.id);
 const subDoc=(v,k)=>subDocs(v).filter(d=>d.kind===k).sort((a,b)=>(a.created_at||'').localeCompare(b.created_at||'')).slice(-1)[0];
-function subMissing(v){const m=SUB_PAPERS.filter(p=>p[2]&&!subDoc(v,p[0])).map(p=>p[1]);if(!v.zelle)m.push('Zelle');return m}
+const subInfoDone=v=>!!(v.first_name&&v.last_name&&v.phone&&v.email&&v.zelle);
+function subMissing(v){const m=SUB_PAPERS.filter(p=>p[2]&&!subDoc(v,p[0])).map(p=>p[1]);if(!subInfoDone(v))m.push('Their info (name, phone, email, Zelle)');return m}
 function subExpired(v){return SUB_PAPERS.filter(p=>{const d=subDoc(v,p[0]);return d&&d.expires&&d.expires<today()}).map(p=>p[1])}
-function subStatusPill(v){if(v.status!=='active')return `<span class="pill sent">setup ${SUB_PAPERS.filter(p=>p[2]&&subDoc(v,p[0])).length+(v.zelle?1:0)}/${SUB_PAPERS.filter(p=>p[2]).length+1}</span>`;
+function subStatusPill(v){if(v.status!=='active')return `<span class="pill sent">setup ${SUB_PAPERS.filter(p=>p[2]&&subDoc(v,p[0])).length+(subInfoDone(v)?1:0)}/${SUB_PAPERS.filter(p=>p[2]).length+1}</span>`;
   return subExpired(v).length?'<span class="pill overdue">papers expired</span>':'<span class="pill paid">active</span>'}
-const subSetupMsg=v=>`Hi ${(v.name||'').split(' ')[0]}, it's A-Grade Gutters. Here's your setup link: ${portalUrl(v)} . Tap Share, then Add to Home Screen. Please ask your insurance agent to email your insurance certificate to ${SET.email}.`;
+const subSetupMsg=v=>`Hi ${v.first_name||(v.name||'').split(' ')[0]}, it's A-Grade Gutters. Here's your setup link: ${portalUrl(v)} . Tap Share, then Add to Home Screen. Please ask your insurance agent to email your insurance certificate to ${SET.email}.`;
 const subApprovedMsg=v=>`Your insurance is in and you're approved! Job offers will come to your A-Grade link: ${portalUrl(v)}`;
 function subView(id){
   const v=byId('vendors',id);if(!v)return;
   const miss=subMissing(v),exp=subExpired(v),active=v.status==='active';
   modal(`<h2>${esc(v.name)} ${subStatusPill(v)}</h2>
-  <p class="muted" style="margin-top:0">${esc(v.phone||'No phone')} · ${esc(v.email||'No email')} · Zelle: ${v.zelle?'<b>'+esc(v.zelle)+'</b>':'<span style="color:var(--red)">not given</span>'}${v.approved_at?' · Approved '+fmtDate(v.approved_at.slice(0,10)):''}</p>
+  <p class="muted" style="margin-top:0">${v.first_name||v.last_name?'<b>'+esc([v.first_name,v.last_name].filter(Boolean).join(' '))+'</b> · ':''}${esc(v.phone||'No phone')} · ${esc(v.email||'No email')} · Zelle: ${v.zelle?'<b>'+esc(v.zelle)+'</b>':'<span style="color:var(--red)">not given</span>'}${v.approved_at?' · Approved '+fmtDate(v.approved_at.slice(0,10)):''}</p>
   <div class="scroll"><table><tr><th>Paper</th><th>Status</th><th>Expires</th><th></th></tr>
   ${SUB_PAPERS.map(([k,name,req,hasExp])=>{const d=subDoc(v,k);const old=d&&d.expires&&d.expires<today();
     return `<tr><td><b>${esc(name)}</b>${req?'':' <span class="muted">(optional)</span>'}</td>
@@ -650,7 +651,7 @@ function subView(id){
    <button class="btn ghost" onclick="copyText(portalUrl(byId('vendors','${v.id}')))">Copy link</button>
    ${v.phone?`<a class="btn ghost" href="${smsHref(v.phone,subSetupMsg(v))}">Text setup link</a>`:''}
    ${active?`<button class="btn ghost" onclick="subSetStatus('${v.id}','pending')">Pause (back to setup)</button>`
-     :`<button class="btn y" ${miss.length?'disabled title="Papers and Zelle are needed first"':''} onclick="subSetStatus('${v.id}','active')">Approve sub</button>`}
+     :`<button class="btn y" ${miss.length?'disabled title="Papers and their info are needed first"':''} onclick="subSetStatus('${v.id}','active')">Approve sub</button>`}
    <button class="btn ghost" onclick="closeModal()">Close</button></div>`,true);
 }
 async function subSetStatus(id,st){
