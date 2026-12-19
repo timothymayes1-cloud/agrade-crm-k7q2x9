@@ -19,6 +19,8 @@
   function list(d) {
     const out = [{ k: 'estimate', t: d.kind === 'invoice' ? 'Invoice' : 'Signed estimate' }];
     receipts(d).forEach((p, i) => out.push({ k: 'receipt' + (i + 1), t: 'Receipt ' + (i + 1) }));
+    const ph = d.photos || {};
+    if ((ph.before || []).length || (ph.after || []).length) out.push({ k: 'photos', t: 'Photos' });
     out.push({ k: 'payment', t: 'Payment terms' }, { k: 'warranty', t: 'Warranty' }, { k: 'inspection', t: 'Inspection checklist' },
       { k: 'specs', t: 'Specs' }, { k: 'install', t: 'Install day' }, { k: 'care', t: 'Gutter care' });
     return out;
@@ -26,7 +28,7 @@
 
   function title(k) {
     if (/^receipt/.test(k)) return 'RECEIPT';
-    return { payment: 'PAYMENT TERMS', warranty: 'WARRANTY', inspection: 'INSPECTION', specs: 'SPECS', install: 'INSTALL DAY', care: 'GUTTER CARE' }[k] || '';
+    return { payment: 'PAYMENT TERMS', warranty: 'WARRANTY', photos: 'PHOTOS', inspection: 'INSPECTION', specs: 'SPECS', install: 'INSTALL DAY', care: 'GUTTER CARE' }[k] || '';
   }
 
   function receipt(i, d, h) {
@@ -45,7 +47,14 @@
         box('The balance is charged to your card on file the day after your gutters pass final inspection. We text you the day before.'));
   }
 
+  const grid = urls => '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;margin:8px 0 18px">' +
+    urls.map(u => '<a href="' + u + '" target="_blank" rel="noopener"><img src="' + u + '" alt="" style="width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:6px;border:1px solid var(--line);display:block"></a>').join('') + '</div>';
   const BODY = {
+    photos: (d, h) => {
+      const ph = d.photos || {}, b = ph.before || [], a = ph.after || [], full = h.paidInFull ? h.paidInFull(d) : false;
+      return sec('Before', b.length ? grid(b) : '<p class="muted">Before photos are added at your estimate.</p>') +
+        sec('After', full && a.length ? grid(a) : '<p class="muted">' + (full ? 'After photos are on the way.' : 'After photos are added here with your final receipt, once your gutters pass final inspection.') + '</p>');
+    },
     payment: (d, h) => {
       const t = h.totals({ ...d, kind: 'estimate' }).total, dep = h.num(d.deposit) || Math.round(t * 50) / 100;
       return sec('How you pay', li([
