@@ -12,6 +12,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@700;800&family=Graduate&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
+<script src="drawing.js"></script>
 <style>
 :root{--navy:#10243E;--yellow:#FFC629;--red:#C4261D;--mist:#EEF1F5;--line:#C9D0D8;--soft:#5B6B80;--green:#2f8f4e}
 *{box-sizing:border-box}
@@ -104,6 +105,7 @@ function sheet(d){
     <table><tr><th>Description</th><th class="r">Qty</th><th class="hide-s">Unit</th><th class="r hide-s">Price</th><th class="r">Amount</th></tr>
      ${(d.items||[]).map(i=>`<tr><td>${esc(i.desc)}</td><td class="r">${num(i.qty)}</td><td class="hide-s">${esc(i.unit||'')}</td><td class="r hide-s">${money(i.price)}</td><td class="r">${money(num(i.qty)*num(i.price))}</td></tr>`).join('')}
     </table>
+    ${!inv&&d.drawing&&d.drawing.c&&window.AGBDraw?`<div style="margin:18px 0"><div class="lab">Your gutter plan</div>${AGBDraw.html(d.drawing)}</div>`:''}
     <div class="tot">
      <div><span>Subtotal</span><span>${money(t.sub)}</span></div>
      ${t.disc?`<div><span>Discount</span><span>-${money(t.disc)}</span></div>`:''}
