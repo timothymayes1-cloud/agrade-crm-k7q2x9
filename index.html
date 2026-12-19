@@ -694,14 +694,14 @@ function drawUI(){
    <p class="muted">Gutter: tap each corner along the roof edge, then tap Finish this run. Downspout: tap where it goes. Erase: tap a run or downspout. Drag to move the photo.</p>`;
   drawBg();drawSvg();drawHook();
 }
-function drawBg(){const img=$('#drImg');img.onload=()=>{$('#drPan').style.transform='';drawSvg()};img.src=AGBDraw.bg(DR.d)}
+function drawBg(){const img=$('#drImg'),src=AGBDraw.bg(DR.d);let tries=0;img.onload=()=>{$('#drPan').style.transform='';drawSvg()};img.onerror=()=>{if(++tries<3)setTimeout(()=>img.src=src+'&r='+tries,800)};img.src=src}
 function drawSvg(){const s=$('#drSvg');if(!s)return;s.innerHTML=AGBDraw.overlay(DR.d,{edit:true,cur:DR.cur});const t=AGBDraw.totals(DR.d);$('#drTot').textContent=`Gutters: ${t.ft} ft · Downspouts: ${t.spouts}`}
 function drawSnap(){DR.hist.push(JSON.stringify({d:DR.d,cur:DR.cur}));if(DR.hist.length>60)DR.hist.shift()}
 function drawUndo(){const h=DR.hist.pop();if(!h)return;const o=JSON.parse(h);DR.d=o.d;DR.cur=o.cur;drawUI()}
 function drawMode(k){drawEnd(true);DR.mode=k;drawUI()}
 function drawEnd(quiet){if(DR.cur!=null){const l=DR.d.lines[DR.cur];if(l&&l.length<2)DR.d.lines.splice(DR.cur,1);DR.cur=null}if(!quiet)drawUI()}
 function drawClear(){if(!confirm('Clear the whole drawing?'))return;drawSnap();DR.d.lines=[];DR.d.spouts=[];DR.cur=null;drawUI()}
-function drawZoom(k){const z=Math.max(17,Math.min(21,DR.d.z+k));if(z===DR.d.z)return;DR.d.z=z;drawBg();drawSvg()}
+function drawZoom(k){const z=Math.max(17,Math.min(AGBDraw.maxZ(),DR.d.z+k));if(z===DR.d.z)return;DR.d.z=z;drawBg();drawSvg()}
 function drawHook(){
   const st=$('#drStage');let down=null;
   const pt=e=>{const r=st.getBoundingClientRect();return [(e.clientX-r.left)*640/r.width,(e.clientY-r.top)*480/r.height,r]};

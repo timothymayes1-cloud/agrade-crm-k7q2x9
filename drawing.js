@@ -58,5 +58,5 @@
       s.src=`https://geocoding.geo.census.gov/geocoder/locations/onelineaddress?address=${encodeURIComponent(addr)}&benchmark=Public_AR_Current&format=jsonp&callback=${cb}`;
       document.head.appendChild(s)});
   }
-  window.AGBDraw={W,H,toPx,toLL,feet,runFt,totals,bg,overlay,html,geocode};
+  window.AGBDraw={maxZ:()=>key()?21:20,W,H,toPx,toLL,feet,runFt,totals,bg,overlay,html,geocode};
 })();
