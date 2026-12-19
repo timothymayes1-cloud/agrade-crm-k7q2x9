@@ -13,10 +13,13 @@
     h=Math.sin(dl/2)**2+Math.cos(a[0]*t)*Math.cos(b[0]*t)*Math.sin(dg/2)**2;return 2*6371008.8*Math.asin(Math.sqrt(h))*3.28084}
   const runFt=l=>l.slice(1).reduce((s,p,i)=>s+feet(l[i],p),0);
   function totals(d){d=d||{};const ft=(d.lines||[]).reduce((s,l)=>s+runFt(l),0);return {ft:Math.round(ft),spouts:(d.spouts||[]).length,runs:(d.lines||[]).length}}
+  const zi=d=>Math.min(Math.floor(d.z+1e-9),key()?21:20);
+  const scl=d=>Math.pow(2,d.z-zi(d));
+  const imgCss=d=>{const s=scl(d)*100;return `position:absolute;left:50%;top:50%;width:${s}%;height:${s}%;transform:translate(-50%,-50%);max-width:none;display:block`};
   function bg(d){
     const k=key();
-    if(k)return `https://maps.googleapis.com/maps/api/staticmap?center=${d.c[0].toFixed(7)},${d.c[1].toFixed(7)}&zoom=${d.z}&size=${W}x${H}&scale=2&maptype=satellite&key=${encodeURIComponent(k)}`;
-    const r=res(d.z),x=mx(d.c[1]),y=my(d.c[0]);
+    if(k)return `https://maps.googleapis.com/maps/api/staticmap?center=${d.c[0].toFixed(7)},${d.c[1].toFixed(7)}&zoom=${zi(d)}&size=${W}x${H}&scale=2&maptype=satellite&key=${encodeURIComponent(k)}`;
+    const r=res(zi(d)),x=mx(d.c[1]),y=my(d.c[0]);
     return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=${x-W/2*r},${y-H/2*r},${x+W/2*r},${y+H/2*r}&bboxSR=3857&imageSR=3857&size=${W},${H}&format=jpg&f=image`;
   }
   function overlay(d,o){
@@ -42,7 +45,7 @@
     if(!d||!d.c)return '';
     const t=totals(d);
     return `<div class="agb-gd" style="position:relative;aspect-ratio:4/3;width:100%;background:#1b2a3d;border-radius:6px;overflow:hidden">
-      <img src="${bg(d)}" alt="Aerial view of the house" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block">
+      <img src="${bg(d)}" alt="Aerial view of the house" style="${imgCss(d)}">
       <svg viewBox="0 0 ${W} ${H}" style="position:absolute;inset:0;width:100%;height:100%">${overlay(d,o)}</svg>${credit()}</div>
       ${o&&o.noTotals?'':`<p style="margin:6px 0 0;font-weight:700"><span style="display:inline-block;width:18px;height:5px;background:#FFC629;border:1px solid #10243E;vertical-align:middle"></span> Gutters: ${t.ft} ft &nbsp; <span style="display:inline-block;width:11px;height:11px;border-radius:50%;background:#C4261D;vertical-align:middle"></span> Downspouts: ${t.spouts}</p>`}`;
   }
@@ -60,11 +63,16 @@
       const f=(r.features||[]).filter(f=>f.geometry&&f.geometry.rings);if(!f.length)return null;
       const up=String(addr).toUpperCase(),g=f.find(x=>up.includes(String(x.attributes.CITY||'~')))||f[0];
       const ring=g.geometry.rings[0].slice(0,-1);
-      return [ring.reduce((s,p)=>s+p[1],0)/ring.length, ring.reduce((s,p)=>s+p[0],0)/ring.length];
+      const la=ring.map(p=>p[1]),lo=ring.map(p=>p[0]),n0=Math.min(...la),n1=Math.max(...la),e0=Math.min(...lo),e1=Math.max(...lo);
+      const hz=Math.log2(2*R*H/(256*(my(n1)-my(n0)))),wz=Math.log2(2*R*W/(256*(mx(e1)-mx(e0))));
+      return {c:[(n0+n1)/2,(e0+e1)/2],z:Math.floor(Math.min(hz,wz,22)*100)/100};
     }catch(e){return null}
   }
   async function geocode(addr){
     const p=await parcel(addr);if(p)return p;
+    const q=await point(addr);return q?{c:q,z:20}:null;
+  }
+  async function point(addr){
     const k=key();
     if(k){const r=await fetch(`https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(addr)}&key=${encodeURIComponent(k)}`).then(r=>r.json());
       const g=r.results&&r.results[0];if(g)return [g.geometry.location.lat,g.geometry.location.lng]}
@@ -75,5 +83,5 @@
       s.src=`https://geocoding.geo.census.gov/geocoder/locations/onelineaddress?address=${encodeURIComponent(addr)}&benchmark=Public_AR_Current&format=jsonp&callback=${cb}`;
       document.head.appendChild(s)});
   }
-  window.AGBDraw={maxZ:()=>key()?21:20,W,H,toPx,toLL,feet,runFt,totals,bg,overlay,html,geocode};
+  window.AGBDraw={maxZ:()=>22,imgCss,W,H,toPx,toLL,feet,runFt,totals,bg,overlay,html,geocode};
 })();

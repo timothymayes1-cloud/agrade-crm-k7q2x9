@@ -676,32 +676,32 @@ async function pageDraw(id){
   <p class="muted" style="margin:4px 0 10px">${esc(c.address||'No address yet')}</p>
   <div id="drMain"><div class="card"><p class="muted">Finding the house…</p></div></div>`);
   if(!DR.d){
-    const ll=c.address?await AGBDraw.geocode(c.address):null;
-    if(!ll){$('#drMain').innerHTML=`<div class="card"><p>Couldn't find that address on the map. Check the client's address, or type a nearby address:</p><div class="row"><input id="drAddr" style="flex:1" value="${esc(c.address||'')}"><button class="btn y" onclick="drawFind()">Find</button></div></div>`;return}
-    DR.d={c:ll,z:20,lines:[],spouts:[]};
+    const g=c.address?await AGBDraw.geocode(c.address):null;
+    if(!g){$('#drMain').innerHTML=`<div class="card"><p>Couldn't find that address on the map. Check the client's address, or type a nearby address:</p><div class="row"><input id="drAddr" style="flex:1" value="${esc(c.address||'')}"><button class="btn y" onclick="drawFind()">Find</button></div></div>`;return}
+    DR.d={c:g.c,z:g.z,lines:[],spouts:[]};
   }
   drawUI();
 }
-async function drawFind(){const ll=await AGBDraw.geocode($('#drAddr').value);if(!ll){toast('Still not found',true);return}DR.d={c:ll,z:20,lines:[],spouts:[]};drawUI()}
+async function drawFind(){const g=await AGBDraw.geocode($('#drAddr').value);if(!g){toast('Still not found',true);return}DR.d={c:g.c,z:g.z,lines:[],spouts:[]};drawUI()}
 function drawUI(){
   const m=DR.mode,b=(k,l)=>`<button class="btn ${m===k?'y':'ghost'}" onclick="drawMode('${k}')">${l}</button>`;
   $('#drMain').innerHTML=`<div class="row" style="margin-bottom:8px">${b('gutter','Gutter')}${b('spout','Downspout')}${b('erase','Erase')}
     <span style="flex:1"></span><button class="btn ghost" onclick="drawZoom(-1)" aria-label="Zoom out">−</button><button class="btn ghost" onclick="drawZoom(1)" aria-label="Zoom in">+</button></div>
    <div id="drStage" style="position:relative;aspect-ratio:4/3;max-width:1000px;background:#1b2a3d;border-radius:6px;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none">
-    <div id="drPan" style="position:absolute;inset:0"><img id="drImg" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none" draggable="false">
+    <div id="drPan" style="position:absolute;inset:0"><img id="drImg" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none" draggable="false">
     <svg id="drSvg" viewBox="0 0 640 480" style="position:absolute;inset:0;width:100%;height:100%"></svg></div></div>
    <div class="row between" style="margin-top:8px;max-width:1000px"><b id="drTot"></b><span>${DR.cur!=null?'<button class="btn y" onclick="drawEnd()">Finish this run</button>':''} <button class="btn ghost sm" onclick="drawClear()">Clear all</button></span></div>
    <p class="muted">Gutter: tap each corner along the roof edge, then tap Finish this run. Downspout: tap where it goes. Erase: tap a run or downspout. Drag to move the photo.</p>`;
   drawBg();drawSvg();drawHook();
 }
-function drawBg(){const img=$('#drImg'),src=AGBDraw.bg(DR.d);let tries=0;img.onload=()=>{$('#drPan').style.transform='';drawSvg()};img.onerror=()=>{if(++tries<3)setTimeout(()=>img.src=src+'&r='+tries,800)};img.src=src}
+function drawBg(){const img=$('#drImg'),src=AGBDraw.bg(DR.d);let tries=0;if(img.src===src){img.style.cssText=AGBDraw.imgCss(DR.d)+';pointer-events:none';$('#drPan').style.transform='';drawSvg();return}img.onload=()=>{img.style.cssText=AGBDraw.imgCss(DR.d)+';pointer-events:none';$('#drPan').style.transform='';drawSvg()};img.onerror=()=>{if(++tries<3)setTimeout(()=>img.src=src+'&r='+tries,800)};img.src=src}
 function drawSvg(){const s=$('#drSvg');if(!s)return;s.innerHTML=AGBDraw.overlay(DR.d,{edit:true,cur:DR.cur});const t=AGBDraw.totals(DR.d);$('#drTot').textContent=`Gutters: ${t.ft} ft · Downspouts: ${t.spouts}`}
 function drawSnap(){DR.hist.push(JSON.stringify({d:DR.d,cur:DR.cur}));if(DR.hist.length>60)DR.hist.shift()}
 function drawUndo(){const h=DR.hist.pop();if(!h)return;const o=JSON.parse(h);DR.d=o.d;DR.cur=o.cur;drawUI()}
 function drawMode(k){drawEnd(true);DR.mode=k;drawUI()}
 function drawEnd(quiet){if(DR.cur!=null){const l=DR.d.lines[DR.cur];if(l&&l.length<2)DR.d.lines.splice(DR.cur,1);DR.cur=null}if(!quiet)drawUI()}
 function drawClear(){if(!confirm('Clear the whole drawing?'))return;drawSnap();DR.d.lines=[];DR.d.spouts=[];DR.cur=null;drawUI()}
-function drawZoom(k){const z=Math.max(17,Math.min(AGBDraw.maxZ(),DR.d.z+k));if(z===DR.d.z)return;DR.d.z=z;drawBg();drawSvg()}
+function drawZoom(k){const z=Math.max(17,Math.min(AGBDraw.maxZ(),Math.round((DR.d.z+k*.5)*2)/2));if(z===DR.d.z)return;DR.d.z=z;drawBg();drawSvg()}
 function drawHook(){
   const st=$('#drStage');let down=null;
   const pt=e=>{const r=st.getBoundingClientRect();return [(e.clientX-r.left)*640/r.width,(e.clientY-r.top)*480/r.height,r]};
