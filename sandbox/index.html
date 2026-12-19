@@ -677,19 +677,24 @@ async function pageDraw(id){
   <div id="drMain"><div class="card"><p class="muted">Finding the house…</p></div></div>`);
   if(!DR.d){
     const g=c.address?await AGBDraw.geocode(c.address):null;
-    if(!g){$('#drMain').innerHTML=`<div class="card"><p>Couldn't find that address on the map. Check the client's address, or type a nearby address:</p><div class="row"><input id="drAddr" style="flex:1" value="${esc(c.address||'')}"><button class="btn y" onclick="drawFind()">Find</button></div></div>`;return}
+    if(!g){$('#drMain').innerHTML=`<div class="card"><p>Couldn't find that address on the map. Check the client's address, or type a nearby address:</p><div class="row"><input id="drAddr" style="flex:1" value="${esc(c.address||'')}"><button class="btn y" onclick="drawFind()">Find</button></div><p style="margin-top:14px"><b>New construction?</b> Draw on the floor plan instead:</p><label class="btn y">Upload plan PDF<input type="file" accept="application/pdf,image/*" style="display:none" onchange="drawPlanFile(this.files[0]);this.value=''"></label></div>`;return}
     DR.d={c:g.c,z:g.z,w:g.w,h:g.h,lines:[],spouts:[]};
   }
   drawUI();
 }
 async function drawFind(){const g=await AGBDraw.geocode($('#drAddr').value);if(!g){toast('Still not found',true);return}DR.d={c:g.c,z:g.z,w:g.w,h:g.h,lines:[],spouts:[]};drawUI()}
 function drawUI(){
-  const m=DR.mode,K=AGBDraw.KINDS,w=AGBDraw.fw(DR.d),h=AGBDraw.fh(DR.d);
+  const m=DR.mode,K=AGBDraw.KINDS,w=AGBDraw.fw(DR.d),h=AGBDraw.fh(DR.d),plan=AGBDraw.isPlan(DR.d);
   const b=(k,l,col)=>`<button class="btn ${m===k?'y':'ghost'}" onclick="drawMode('${k}')">${col?`<span style="display:inline-block;width:14px;height:6px;background:${col};border:1px solid #10243E;margin-right:6px;vertical-align:middle"></span>`:''}${l}</button>`;
   $('#drMain').innerHTML=`<div class="row" style="margin-bottom:8px">${b('gutter','Gutter',K.gutter.color)}${b('fascia','Fascia',K.fascia.color)}${b('soffit','Soffit',K.soffit.color)}${b('spout','Downspout',AGBDraw.SPOUT)}${b('erase','Erase')}
     <button class="btn" onclick="drawNew()" title="Start a separate run">+ New run</button>
-    <span style="flex:1"></span><button class="btn ghost" onclick="drawZoom(-1)" aria-label="Zoom out">−</button><button class="btn ghost" onclick="drawZoom(1)" aria-label="Zoom in">+</button></div>
-   <div id="drStage" style="position:relative;aspect-ratio:${w}/${h};width:100%;background:#1b2a3d;border-radius:6px;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none">
+    ${plan?b('scale','Set scale','#C4261D'):''}
+    <span style="flex:1"></span>
+    ${plan&&DR.pdf&&DR.pdf.n>1?`<button class="btn ghost" onclick="drawPage(-1)" ${DR.pdf.page<=1?'disabled':''}>‹</button><span class="muted">Page ${DR.pdf.page} of ${DR.pdf.n}</span><button class="btn ghost" onclick="drawPage(1)" ${DR.pdf.page>=DR.pdf.n?'disabled':''}>›</button>`:''}
+    <label class="btn ghost" title="New construction: draw on the floor plan instead">Plan PDF<input type="file" accept="application/pdf,image/*" style="display:none" onchange="drawPlanFile(this.files[0]);this.value=''"></label>
+    ${plan?`<button class="btn ghost" onclick="drawAerial()">Aerial photo</button>`:`<button class="btn ghost" onclick="drawZoom(-1)" aria-label="Zoom out">−</button><button class="btn ghost" onclick="drawZoom(1)" aria-label="Zoom in">+</button>`}</div>
+
+   <div id="drStage" style="position:relative;aspect-ratio:${w}/${h};width:100%;background:${plan?'#fff':'#1b2a3d'};border:${plan?'1px solid #C9D0D8':'0'};border-radius:6px;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none">
     <div id="drPan" style="position:absolute;inset:0"><img id="drImg" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none" draggable="false">
     <svg id="drSvg" viewBox="0 0 ${w} ${h}" style="position:absolute;inset:0;width:100%;height:100%"></svg></div></div>
    <div class="row between" style="margin-top:8px"><b id="drTot"></b><button class="btn ghost sm" onclick="drawClear()">Clear all</button></div>
@@ -700,7 +705,7 @@ function drawFit(){const st=$('#drStage');if(!st)return;const w=AGBDraw.fw(DR.d)
   st.style.width=Math.min(st.parentElement.clientWidth,avail*w/h)+'px'}
 window.addEventListener('resize',()=>{if(location.hash.startsWith('#draw/'))drawFit()});
 function drawBg(){const img=$('#drImg'),src=AGBDraw.bg(DR.d);let tries=0;if(img.src===src){img.style.cssText=AGBDraw.imgCss(DR.d)+';pointer-events:none';$('#drPan').style.transform='';drawSvg();return}img.onload=()=>{img.style.cssText=AGBDraw.imgCss(DR.d)+';pointer-events:none';$('#drPan').style.transform='';drawSvg()};img.onerror=()=>{if(++tries<3)setTimeout(()=>img.src=src+'&r='+tries,800)};img.src=src}
-function drawSvg(){const s=$('#drSvg');if(!s)return;s.innerHTML=AGBDraw.overlay(DR.d,{edit:true,cur:DR.cur});$('#drTot').innerHTML=AGBDraw.legend(DR.d)||'Nothing drawn yet'}
+function drawSvg(){const s=$('#drSvg');if(!s)return;s.innerHTML=AGBDraw.overlay(DR.d,{edit:true,cur:DR.cur});$('#drTot').innerHTML=AGBDraw.isPlan(DR.d)&&!DR.d.s?'<span style="color:#C4261D">Set the scale: tap <b>Set scale</b>, then tap both ends of a wall or dimension you know the length of.</span>':(AGBDraw.legend(DR.d)||'Nothing drawn yet')}
 function drawSnap(){DR.hist.push(JSON.stringify({d:DR.d,cur:DR.cur}));if(DR.hist.length>80)DR.hist.shift()}
 function drawUndo(){const h=DR.hist.pop();if(!h)return;const o=JSON.parse(h);DR.d=o.d;DR.cur=o.cur;drawUI()}
 function drawEnd(){if(DR.cur!=null){const r=DR.d.lines[DR.cur];if(r&&r.p.length<2)DR.d.lines.splice(DR.cur,1);DR.cur=null}}
@@ -723,9 +728,10 @@ function drawHook(){
   st.onpointermove=e=>{if(!down)return;const dx=e.clientX-down.x,dy=e.clientY-down.y;if(Math.hypot(dx,dy)>6)down.moved=true;if(!down.moved)return;
     if(down.hit){if(!down.snapped){drawSnap();down.snapped=true}const [x,y]=pt(e),ll=AGBDraw.toLL(DR.d,x,y),h=down.hit;
       if(h.s!=null)DR.d.spouts[h.s]=ll;else DR.d.lines[h.l].p[h.j]=ll;drawSvg();return}
-    $('#drPan').style.transform=`translate(${dx}px,${dy}px)`};
+    if(!AGBDraw.isPlan(DR.d))$('#drPan').style.transform=`translate(${dx}px,${dy}px)`};
   st.onpointerup=e=>{if(!down)return;const d0=down;down=null;
     if(d0.moved&&d0.hit){drawSvg();return}
+    if(d0.moved&&AGBDraw.isPlan(DR.d))return;
     if(d0.moved){const r=st.getBoundingClientRect(),dx=(e.clientX-d0.x)*W/r.width,dy=(e.clientY-d0.y)*H/r.height;
       DR.d.c=AGBDraw.toLL(DR.d,W/2-dx,H/2-dy);drawBg();return}
     const [x,y]=pt(e);drawTap(x,y)};
@@ -733,6 +739,10 @@ function drawHook(){
 }
 function drawTap(x,y){
   const d=DR.d,P=p=>AGBDraw.toPx(d,p);
+  if(DR.mode==='scale'){
+    if(!DR.sc){DR.sc=[x,y];d.sl=[[x,y],[x,y]];drawSvg();return}
+    const a=DR.sc;DR.sc=null;drawSnap();d.sl=[a,[x,y]];drawSvg();drawScaleAsk();return;
+  }
   if(DR.mode==='erase'){
     let hit=d.spouts.findIndex(p=>{const q=P(p);return Math.hypot(q[0]-x,q[1]-y)<14});
     if(hit>=0){drawSnap();d.spouts.splice(hit,1);drawSvg();return}
@@ -749,10 +759,62 @@ function drawTap(x,y){
   if(!cur||cur.t!==DR.mode){drawEnd();d.lines.push({t:DR.mode,p:[ll]});DR.cur=d.lines.length-1}else cur.p.push(ll);
   drawSvg();
 }
+/* plans: a PDF or picture of the floor plan for new construction */
+let PDFJS=null;
+function loadPdfJs(){return PDFJS||(PDFJS=new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+  sc.onload=()=>{pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';ok(pdfjsLib)};sc.onerror=()=>{PDFJS=null;no(new Error('Could not load the PDF reader'))};document.head.appendChild(sc)}))}
+async function drawRenderPage(){
+  const pg=await DR.pdf.doc.getPage(DR.pdf.page),v1=pg.getViewport({scale:1}),k=Math.min(2400/Math.max(v1.width,v1.height),4),v=pg.getViewport({scale:k});
+  const cv=document.createElement('canvas');cv.width=Math.round(v.width);cv.height=Math.round(v.height);const cx=cv.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,cv.width,cv.height);
+  await pg.render({canvasContext:cx,viewport:v}).promise;return {url:cv.toDataURL('image/jpeg',.82),pw:cv.width,ph:cv.height};
+}
+function planFrame(pw,ph){const k=640/Math.max(pw,ph);return {w:Math.round(pw*k),h:Math.round(ph*k)}}
+async function drawPlanFile(file){
+  if(!file)return;
+  if(DR.d&&(DR.d.lines.length||DR.d.spouts.length)&&!confirm('Start over on the plan? The current drawing will be cleared.'))return;
+  toast('Loading the plan…');
+  try{
+    let img;
+    if(/pdf$/i.test(file.type)||/\.pdf$/i.test(file.name)){
+      const lib=await loadPdfJs(),doc=await lib.getDocument({data:await file.arrayBuffer()}).promise;
+      DR.pdf={doc,page:1,n:doc.numPages};img=await drawRenderPage();
+    }else{
+      DR.pdf=null;const url=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(file)});
+      const im=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(new Error('Could not read that picture'));i.src=url});
+      const k=Math.min(1,2400/Math.max(im.width,im.height)),cv=document.createElement('canvas');cv.width=Math.round(im.width*k);cv.height=Math.round(im.height*k);
+      const cx=cv.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,cv.width,cv.height);cx.drawImage(im,0,0,cv.width,cv.height);img={url:cv.toDataURL('image/jpeg',.82),pw:cv.width,ph:cv.height};
+    }
+    if(DR.d)drawSnap();
+    DR.d={kind:'plan',c:[0,0],img:img.url,...planFrame(img.pw,img.ph),s:null,sl:null,lines:[],spouts:[]};
+    DR.cur=null;DR.sc=null;DR.mode='scale';drawUI();toast(DR.pdf&&DR.pdf.n>1?'Use ‹ › to pick the page with the plan, then set the scale':'Now set the scale: tap both ends of a known length');
+  }catch(e){toast(e.message,true)}
+}
+async function drawPage(k){
+  if(!DR.pdf)return;const n=DR.pdf.page+k;if(n<1||n>DR.pdf.n)return;DR.pdf.page=n;toast('Loading page '+n+'…');
+  const img=await drawRenderPage();Object.assign(DR.d,{img:img.url,...planFrame(img.pw,img.ph)});drawUI();
+}
+function drawScaleAsk(){
+  modal(`<h2>How long is that line?</h2><p class="muted">Enter the real length of the wall or dimension you tapped.</p>
+   <form onsubmit="return drawScaleSet(event)"><div class="two"><label class="f">Feet<input id="sc_ft" type="number" min="0" step="any" required></label><label class="f">Inches<input id="sc_in" type="number" min="0" max="11.99" step="any" value="0"></label></div>
+   <div class="mact"><button type="button" class="btn ghost" onclick="closeModal();DR.d.sl=null;drawUI()">Cancel</button><button class="btn">Set scale</button></div></form>`);
+  setTimeout(()=>$('#sc_ft')?.focus(),30);
+}
+function drawScaleSet(e){
+  e.preventDefault();const ft=num($('#sc_ft').value)+num($('#sc_in').value)/12,[a,b]=DR.d.sl,u=Math.hypot(b[0]-a[0],b[1]-a[1]);
+  if(!ft||u<5){toast('Tap two points farther apart and enter a length',true);return false}
+  DR.d.s=ft/u;closeModal();DR.mode='gutter';drawUI();toast('Scale set. Lengths now show in feet.');return false;
+}
+function drawAerial(){if(!confirm('Switch back to the aerial photo? The plan drawing will be cleared.'))return;const id=DR.id;DR=null;pageDraw(id)}
+async function planUpload(d){
+  if(!AGBDraw.isPlan(d)||!String(d.img).startsWith('data:')||MODE!=='supabase')return d;
+  const blob=await (await fetch(d.img)).blob(),path=`${DR.id}/${uid()}.jpg`;
+  const up=await sb.storage.from('plans').upload(path,blob,{contentType:'image/jpeg',upsert:false});if(up.error)throw up.error;
+  return {...d,img:sb.storage.from('plans').getPublicUrl(path).data.publicUrl};
+}
 async function drawSave(){
   drawEnd();
   const d=DR.d;if(!d){toast('Nothing to save',true);return}
-  try{await upd('clients',DR.id,{drawing:(d.lines.length||d.spouts.length)?d:null});const id=DR.id;DR=null;toast('Drawing saved');location.hash='client/'+id}catch(e){toast(e.message,true)}
+  try{const dd=await planUpload(d);await upd('clients',DR.id,{drawing:(d.lines.length||d.spouts.length||AGBDraw.isPlan(d))?dd:null});const id=DR.id;DR=null;toast('Drawing saved');location.hash='client/'+id}catch(e){toast(e.message,true)}
 }
 function estAppt(id){
   const c=byId('clients',id),t=c.est_at?new Date(c.est_at):null;
