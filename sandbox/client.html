@@ -79,11 +79,11 @@ const Demo={
   find(d){return (d?.documents||[]).find(x=>x.share_token===TOKEN&&!x.archived&&x.status!=='void')},
   get(){const d=this.load(),x=this.find(d);if(!x)return null;if(!x.viewed_at){x.viewed_at=new Date().toISOString();this.save(d)}
     const c=(d.clients||[]).find(c=>c.id===x.client_id)||{};
-    const docs=(d.documents||[]).filter(y=>y.client_id===x.client_id).map(y=>y.id),pays=(d.payments||[]).filter(p=>docs.includes(p.document_id)&&!p.archived);
-    const jobs=(d.jobs||[]).filter(j=>j.client_id===x.client_id&&!j.archived).map(j=>j.id),ph=(d.photos||[]).filter(p=>!p.archived);
+    const A=(d.addresses||[]).find(a=>a.id&&a.id===x.address_id),docs=(d.documents||[]).filter(y=>A?y.address_id===A.id:y.client_id===x.client_id).map(y=>y.id),pays=(d.payments||[]).filter(p=>docs.includes(p.document_id)&&!p.archived);
+    const jobs=(d.jobs||[]).filter(j=>(A?j.address_id===A.id:j.client_id===x.client_id)&&!j.archived).map(j=>j.id),ph=(d.photos||[]).filter(p=>!p.archived);
     const photos={before:ph.filter(p=>p.kind==='Before'&&docs.includes(p.document_id)).map(p=>p.path),after:ph.filter(p=>jobs.includes(p.job_id)&&p.kind!=='Before'&&(p.passed||p.source==='owner')).map(p=>p.path)};
-    const jb=(d.jobs||[]).filter(j=>j.client_id===x.client_id&&!j.archived).sort((a,b)=>(a.document_id===x.id?-1:0)-(b.document_id===x.id?-1:0))[0];
-    return {...x,photos,inspection:jb?.inspection||null,paid:(d.payments||[]).filter(p=>p.document_id===x.id&&!p.archived).reduce((s,p)=>s+num(p.amount),0),payments:pays,drawing:x.drawing||c.drawing,client:c,settings:d.settings||{}}},
+    const jb=(d.jobs||[]).filter(j=>(A?j.address_id===A.id:j.client_id===x.client_id)&&!j.archived).sort((a,b)=>(a.document_id===x.id?-1:0)-(b.document_id===x.id?-1:0))[0];
+    return {...x,photos,inspection:jb?.inspection||null,paid:(d.payments||[]).filter(p=>p.document_id===x.id&&!p.archived).reduce((s,p)=>s+num(p.amount),0),payments:pays,drawing:A?.drawing||x.drawing||c.drawing,job_address:x.job_address||A?.address,client:c,settings:d.settings||{}}},
   respond(ok,name,note){const d=this.load(),x=this.find(d);if(!x||x.kind!=='estimate')throw new Error('Estimate not found');
     if(['approved','declined'].includes(x.status))throw new Error('This estimate was already answered');
     if(ok&&String(name||'').trim().length<2)throw new Error('Type your name to approve');
