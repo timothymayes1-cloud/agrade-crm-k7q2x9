@@ -206,21 +206,11 @@ function render(){
   $('#who').innerHTML=esc(DATA.name)+'<br><a style="color:#FFC629" href="#" onclick="load();return false">Refresh</a>';
   const kinds=String(DATA.kinds||'After').split(',').map(s=>s.trim()).filter(Boolean);
   const open=DATA.jobs.filter(j=>!['approved','paid'].includes(j.status)),done=DATA.jobs.filter(j=>['approved','paid'].includes(j.status));
-  const card=j=>{const [sl,sc]=STATUS[j.status]||[j.status,''];const isOpen=!['approved','paid','submitted'].includes(j.status)||j.status==='submitted';
-    const last=k=>j.photos.filter(p=>p.kind===k).slice(-1)[0];
+  const card=j=>{const n=j.photos.length,ok=j.photos.filter(p=>p.passed!==false).length;
     return `<div class="card">
-    <div class="when">${when(j.scheduled_date)}</div>
     <div class="addr">${esc(j.address||'')}</div>
-    <span class="pill ${sc}">${sl}</span>
-    ${j.reject_note&&j.status==='rejected'?`<div class="res bad">A-Grade says: ${esc(j.reject_note)}</div>`:''}
-    ${j.scope?`<div class="scope">${esc(j.scope)}</div>`:''}
-    ${j.notes?`<div class="muted"><b>Notes:</b> ${esc(j.notes)}</div>`:''}
-    <div class="row" style="align-items:center;margin-top:6px"><div><span class="muted">Your pay</span><div class="price">${money(j.sub_price)}</div></div>
-      ${j.address?`<a class="btn ghost" style="margin:0" target="_blank" href="https://maps.google.com/?daddr=${encodeURIComponent(j.address)}">Directions</a>`:''}</div>
-    ${j.status==='scheduled'?(papersExpired()?`<div class="res bad">Renew your expired papers to accept this job.</div>`:`<button class="btn" onclick="accept('${j.id}')">Accept job</button>`):''}
-    ${!['approved','paid'].includes(j.status)?kinds.map(k=>{const p=last(k);return `
-      <label class="btn y" onclick="POS['${j.id}']=getPos()">${p?'Retake':'Take'} ${esc(k)} photo<input type="file" accept="image/*" capture="environment" onchange="snap('${j.id}','${esc(k)}',this.files[0],'${j.upload_key}')"></label>
-      ${p&&p.source==='owner'?`<div class="res ok">${esc(k)} photo: ✓ taken by A-Grade</div>`:p?`<div class="res ${p.passed?'ok':p.passed===false?'bad':'wait'}">${esc(k)} photo: ${p.passed?`✓ sent (${fmtDist(p.distance_m)} from the address)`:p.passed===false?`✗ taken ${fmtDist(p.distance_m)} from the address. Take it at the job.`:'sent, location not checked'}</div>`:''}`}).join(''):''}
+    <label class="btn y">Add photos<input type="file" accept="image/*" multiple onchange="snapAll('${j.id}',this.files,'${j.upload_key}')"></label>
+    ${n?`<div class="res ok">✓ ${n} photo${n===1?'':'s'} sent</div>`:''}
     <div id="res-${j.id}">${RES[j.id]||''}</div>
     </div>`};
   const pending=(DATA.status||'pending')!=='active';
@@ -234,6 +224,7 @@ function render(){
 }
 async function accept(id){try{await apiAccept(id);await load()}catch(e){alertBox(id,e.message,'bad')}}
 function alertBox(id,msg,cls){RES[id]=`<div class="res ${cls}">${esc(msg)}</div>`;const el=document.getElementById('res-'+id);if(el)el.innerHTML=RES[id]}
+async function snapAll(id,files,key){POS[id]=getPos();for(const f of [...files])await snap(id,'After',f,key)}
 async function snap(id,kind,file,key){
   if(!file)return;
   alertBox(id,'Checking location and sending photo...','wait');
