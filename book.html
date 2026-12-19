@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#10243E">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<title>Book a Free Estimate | A-Grade Gutters</title>
-<meta name="description" content="Request a free gutter estimate from A-Grade Gutters in Brevard County, Florida.">
+<title>Get a Free Quote | A-Grade Gutters</title>
+<meta name="description" content="Get a free gutter quote from A-Grade Gutters in Brevard County, Florida.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@700;800&family=Graduate&display=swap" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
+<script src="addr-auto.js"></script>
 <style>
 :root{--navy:#10243E;--yellow:#FFC629;--red:#C4261D;--mist:#EEF1F5;--line:#C9D0D8;--soft:#5B6B80;--green:#2f8f4e}
 *{box-sizing:border-box}
@@ -20,61 +20,68 @@ header{background:var(--navy);color:#fff;padding:18px 16px 26px;text-align:cente
 .brand{display:inline-flex;align-items:center;gap:10px}
 .badge{width:44px;height:44px;color:var(--yellow);border:4px solid var(--yellow);border-radius:8px;display:grid;place-items:center;font-family:Graduate,Georgia,serif;font-size:27px;line-height:1}
 .wm{font-family:Graduate,Georgia,serif;font-size:18px;line-height:1;text-align:left}.wm span{display:block;color:var(--yellow)}
-h1,h2{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:800;text-transform:uppercase;margin:0 0 8px}
-header h1{font-size:34px;margin-top:16px}header p{color:#cfdbea;margin:0}
-main{max-width:560px;margin:-14px auto 30px;padding:0 14px}
+h1{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:800;text-transform:uppercase;margin:16px 0 4px;font-size:34px}
+header p{color:#cfdbea;margin:0}
+main{max-width:480px;margin:-14px auto 30px;padding:0 14px}
 .card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:18px}
 label{display:block;font-weight:600;font-size:15px}
-input,select,textarea{font:inherit;color:inherit;width:100%;padding:12px;border:2px solid var(--line);border-radius:8px;margin:6px 0 14px;background:#fff}
-input:focus,select:focus,textarea:focus{outline:none;border-color:var(--navy)}
+input{font:inherit;color:inherit;width:100%;padding:12px;border:2px solid var(--line);border-radius:8px;margin:6px 0 14px;background:#fff}
+input:focus{outline:none;border-color:var(--navy)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.consent{display:flex;gap:9px;align-items:flex-start;font-weight:500;font-size:12.5px;line-height:1.35;margin:0 0 14px}
+.consent input{width:18px;height:18px;margin:1px 0 0;flex:none;accent-color:var(--navy)}
 .btn{display:block;width:100%;border:0;border-radius:8px;padding:15px;font-family:"Barlow Condensed";font-weight:800;font-size:21px;text-transform:uppercase;letter-spacing:.5px;background:var(--yellow);color:var(--navy);cursor:pointer}
 .btn:disabled{opacity:.5}
-.muted{color:var(--soft);font-size:14px}
-.err{background:#fbe2e0;color:var(--red);padding:10px;border-radius:6px;margin-bottom:12px;font-weight:600}
+.err{color:var(--red);font-weight:600;font-size:14px;margin:10px 0 0;min-height:1em}
 .hp{position:absolute;left:-9999px}
-@media(max-width:480px){.two{grid-template-columns:1fr}}
+.sent{text-align:center;padding:18px 0 8px}
+.sent svg{width:76px;height:76px}
+.sent b{display:block;font:800 30px/1 "Barlow Condensed",sans-serif;text-transform:uppercase;margin-top:10px}
+.sent span{display:block;color:var(--soft);margin-top:6px}
 </style>
 </head>
 <body>
 <header><div class="brand"><div class="badge">A</div><div class="wm">A-GRADE<span>GUTTERS</span></div></div>
- <h1>Book a free estimate</h1><p>Brevard County, Florida · Text or call 321-890-5152</p></header>
-<main><div class="card" id="box">
- <form id="f" onsubmit="return send(event)">
-  <div id="msg"></div>
-  <label>Your name<input name="name" autocomplete="name" required></label>
-  <div class="two"><label>Phone<input name="phone" type="tel" autocomplete="tel"></label>
-   <label>Email<input name="email" type="email" autocomplete="email"></label></div>
-  <label>Home address<input name="address" autocomplete="street-address" placeholder="Street, city"></label>
-  <div class="two"><label>What do you need?<select name="service">
-    <option>New seamless gutters</option><option>Gutter guards</option><option>Gutter repair</option><option>Gutter cleaning</option><option>Soffit and fascia</option><option>Something else</option></select></label>
-   <label>Best day for us to come out<input name="date" type="date"></label></div>
-  <label>Anything we should know?<textarea name="message" rows="3" placeholder="Size of home, problem areas, gate code..."></textarea></label>
+ <h1>Get a free quote</h1><p>Brevard County, Florida · We respond within 10 minutes</p></header>
+<main><div class="card">
+ <form id="f" novalidate>
+  <div class="two"><label>First name<input name="first" autocomplete="given-name"></label>
+   <label>Last name<input name="last" autocomplete="family-name"></label></div>
+  <label>Home address<input name="addr" autocomplete="street-address" placeholder="Start typing your address"></label>
+  <label>Cell phone<input name="mobile" type="tel" inputmode="tel" autocomplete="tel" placeholder="(321) 555-0123"></label>
   <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
-  <button class="btn" id="go">Send request</button>
-  <p class="muted" style="text-align:center;margin:12px 0 0">We'll text or call you within one business day.</p>
+  <label class="consent"><input name="consent" type="checkbox"><span>Yes, A-Grade Gutters may call or text me at this number about my gutter quote. Message and data rates may apply.</span></label>
+  <button class="btn" id="go">Get my free quote</button>
+  <p class="err" id="err" role="alert"></p>
  </form>
+ <div class="sent" id="sent" hidden><svg viewBox="0 0 76 76" aria-hidden="true"><circle cx="38" cy="38" r="36" fill="#2f8f4e"/><path d="M22 39l11 11 21-23" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg><b>Sent</b><span>We respond within 10 minutes.</span></div>
 </div></main>
 <script>
+const LEAD_URL='https://script.google.com/macros/s/AKfycbxlWCHE38ESeZVEVt9TjtTl8Ww3TRz9gWNnhr75JfxsDWrLUdyzVW5j3339NAz62r1meQ/exec';
 const CFG=window.AGB_CONFIG&&AGB_CONFIG.url&&AGB_CONFIG.key?AGB_CONFIG:null;
-const sb=CFG&&window.supabase?window.supabase.createClient(CFG.url,CFG.key,{auth:{persistSession:false}}):null;
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-document.querySelector('[name=date]').min=new Date().toLocaleDateString('en-CA');
-async function send(e){
-  e.preventDefault();
-  const f=Object.fromEntries(new FormData(document.getElementById('f')));
-  const msg=document.getElementById('msg');msg.innerHTML='';
-  if(f.website)return false;                                   // bots fill the hidden field
-  if(!f.phone.trim()&&!f.email.trim()){msg.innerHTML='<div class="err">Add a phone number or email so we can reach you.</div>';return false}
-  const b=document.getElementById('go');b.disabled=true;b.textContent='Sending...';
-  try{
-    if(sb){const {error}=await sb.rpc('request_create',{p_name:f.name,p_phone:f.phone,p_email:f.email,p_address:f.address,p_service:f.service,p_date:f.date||null,p_message:f.message});if(error)throw error}
-    else{const d=JSON.parse(localStorage.getItem('agb_demo')||'null');if(!d)throw new Error('Demo data not found');d.requests=d.requests||[];
-      d.requests.push({id:crypto.randomUUID(),created_at:new Date().toISOString(),archived:false,name:f.name,phone:f.phone,email:f.email,address:f.address,service:f.service,preferred_date:f.date||null,message:f.message,status:'new',source:'website'});localStorage.setItem('agb_demo',JSON.stringify(d))}
-    document.getElementById('box').innerHTML=`<h2>Got it, ${esc(f.name.split(' ')[0])}!</h2><p>Your request is in. We'll text or call you within one business day to set up your free estimate.</p><p class="muted">Need us sooner? Text or call 321-890-5152.</p>`;
-  }catch(err){msg.innerHTML=`<div class="err">${esc(err.message||err)}</div>`;b.disabled=false;b.textContent='Send request'}
-  return false;
-}
+const T0=Date.now(),F=document.getElementById('f'),ERR=document.getElementById('err');
+if(window.agbAddrAuto)agbAddrAuto(F.addr);
+let sending=false;
+F.addEventListener('submit',async e=>{
+  e.preventDefault();if(sending)return;
+  const first=F.first.value.trim(),last=F.last.value.trim(),addr=F.addr.value.trim();
+  let d=F.mobile.value.replace(/\D/g,'');if(d.length===11&&d[0]==='1')d=d.slice(1);
+  if(!first||!last){ERR.textContent='Enter your first and last name.';return}
+  if(addr.length<6){ERR.textContent='Enter your home address.';return}
+  if(d.length!==10){ERR.textContent='Enter a 10-digit cell phone number.';return}
+  if(!F.consent.checked){ERR.textContent='Check the box so we can call or text you.';return}
+  ERR.textContent='';sending=true;const b=document.getElementById('go');b.disabled=true;
+  const consent=F.querySelector('.consent span').textContent.trim(),elapsed=Math.round((Date.now()-T0)/1000),hp=F.website.value;
+  let saved=false,again=false;
+  if(CFG){try{const r=await fetch(CFG.url+'/rest/v1/rpc/web_lead_add',{method:'POST',headers:{'Content-Type':'application/json',apikey:CFG.key,Authorization:'Bearer '+CFG.key},
+      body:JSON.stringify({p_address:addr,p_phone:d,p_consent:consent,p_source:'booking page'+(location.search?' '+location.search.slice(1):''),p_hp:hp,p_elapsed:elapsed,p_first:first,p_last:last})});
+    const j=r.ok?await r.json():null;if(j&&j.ok){saved=true;again=!!j.again}}catch(x){}}
+  let mailed=false;
+  try{const r=await fetch(LEAD_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({name:first+' '+last,address:addr,mobile:d,consent:true,consentText:consent,
+      qs:'booking page'+(location.search?' '+location.search.slice(1):''),page:location.pathname,elapsed,hp,saved,again})});const j=await r.json();mailed=!!(j&&j.ok)}catch(x){}
+  if(saved||mailed){F.hidden=true;document.getElementById('sent').hidden=false}
+  else{ERR.textContent='Something went wrong. Call or text 321-890-5152.';b.disabled=false;sending=false}
+});
 </script>
 </body>
 </html>
