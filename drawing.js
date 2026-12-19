@@ -47,7 +47,24 @@
       ${o&&o.noTotals?'':`<p style="margin:6px 0 0;font-weight:700"><span style="display:inline-block;width:18px;height:5px;background:#FFC629;border:1px solid #10243E;vertical-align:middle"></span> Gutters: ${t.ft} ft &nbsp; <span style="display:inline-block;width:11px;height:11px;border-radius:50%;background:#C4261D;vertical-align:middle"></span> Downspouts: ${t.spouts}</p>`}`;
   }
   let cbn=0;
+  /* Brevard County lots: center on the middle of the actual lot from the county parcel map */
+  const TYPES=new Set('ST STREET DR DRIVE AVE AV AVENUE BLVD RD ROAD LN LANE CT COURT CIR CIRCLE WAY PL PLACE TER TERRACE PKWY HWY TRL TRAIL LOOP PT POINT ROW RUN PATH'.split(' '));
+  async function parcel(addr){
+    const m=String(addr||'').match(/^\s*(\d+)\s+([^,]+)/);if(!m)return null;
+    let w=m[2].toUpperCase().replace(/[^A-Z0-9 ]/g,' ').trim().split(/\s+/);
+    if(w.length>1&&/^(N|S|E|W|NE|NW|SE|SW|NORTH|SOUTH|EAST|WEST)$/.test(w[0]))w=w.slice(1);
+    const n=[];for(const x of w){if(TYPES.has(x)&&n.length)break;n.push(x)}
+    const where=`STREET_NUMBER='${m[1]}' AND STREET_NAME LIKE '${n.join(' ').replace(/'/g,"''")}%'`;
+    try{
+      const r=await fetch('https://gis.brevardfl.gov/gissrv/rest/services/Base_Map/Parcel_New_WKID2881/MapServer/5/query?f=json&outSR=4326&returnGeometry=true&outFields=CITY&where='+encodeURIComponent(where)).then(r=>r.json());
+      const f=(r.features||[]).filter(f=>f.geometry&&f.geometry.rings);if(!f.length)return null;
+      const up=String(addr).toUpperCase(),g=f.find(x=>up.includes(String(x.attributes.CITY||'~')))||f[0];
+      const ring=g.geometry.rings[0].slice(0,-1);
+      return [ring.reduce((s,p)=>s+p[1],0)/ring.length, ring.reduce((s,p)=>s+p[0],0)/ring.length];
+    }catch(e){return null}
+  }
   async function geocode(addr){
+    const p=await parcel(addr);if(p)return p;
     const k=key();
     if(k){const r=await fetch(`https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(addr)}&key=${encodeURIComponent(k)}`).then(r=>r.json());
       const g=r.results&&r.results[0];if(g)return [g.geometry.location.lat,g.geometry.location.lng]}
