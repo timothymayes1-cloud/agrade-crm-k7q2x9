@@ -107,8 +107,7 @@ const PAPERS=[
   {k:'photo_id',name:'Photo ID',help:'Front of your driver license or state ID',req:true},
   {k:'w9',name:'W-9',help:'Signed IRS form W-9 (blank form at irs.gov/w9)',req:true},
   {k:'workers_comp',name:"Workers' comp or exemption",help:"Your workers' comp certificate or Florida exemption certificate",req:true,exp:true},
-  {k:'insurance',name:'Insurance certificate',help:'Your insurance agent can email it to office@agradegutters.com instead',req:true,exp:true},
-  {k:'license',name:'License',help:'Only if you have a contractor or business license',req:false,exp:true}];
+  {k:'insurance',name:'Insurance certificate',help:'Your insurance agent can email it to office@agradegutters.com instead',req:true,exp:true}];
 const fmtD=d=>d?new Date(d.slice(0,10)+'T12:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):'';
 const lastPaper=k=>(DATA.papers||[]).filter(p=>p.kind===k).slice(-1)[0];
 const infoDone=()=>!!(DATA.first_name&&DATA.last_name&&DATA.phone&&DATA.email&&DATA.zelle);
@@ -123,19 +122,18 @@ function papersHtml(setup){
       <label class="btn ${have&&!expired?'ghost':'y'} go">${have?'Replace':'Add'}<input type="file" accept="image/*,application/pdf" onchange="addPaper('${p.k}',this.files[0])"></label></div>`}).join('');
   const done=papersDone();
   return `<div class="card">
-    ${setup?`<h2>Finish your setup</h2><p class="muted" style="margin-top:0">Take a photo of each paper or pick a file. Once A-Grade has your insurance certificate and approves you, jobs show up here.</p>
-    <div class="bar"><div style="width:${Math.round(done/PAPERS_TOTAL*100)}%"></div></div><div class="muted">${done} of ${PAPERS_TOTAL} done</div>`:''}
+    ${setup?`<h2>Subcontractor setup</h2><p class="muted" style="margin-top:0">Take a photo of each paper or pick a file. Once A-Grade has your insurance certificate and approves you, jobs show up here.</p>`:''}
     <div class="paper" style="display:block"><div class="nm">Your info ${infoDone()?'<span class="ok">✓</span>':''}</div>
       <div class="info">
-       <label>First name<input id="i_first" autocomplete="given-name" value="${esc(DATA.first_name||'')}"></label>
-       <label>Last name<input id="i_last" autocomplete="family-name" value="${esc(DATA.last_name||'')}"></label>
-       <label>Cell phone<input id="i_phone" type="tel" inputmode="tel" autocomplete="tel" value="${esc(DATA.phone||'')}"></label>
-       <label>Email<input id="i_email" type="email" inputmode="email" autocomplete="email" value="${esc(DATA.email||'')}"></label>
-       <label>Zelle (the phone number or email you get paid at)<input id="i_zelle" autocomplete="off" value="${esc(DATA.zelle||'')}"></label>
+       <label>First name<input id="i_first" oninput="infoReady()" autocomplete="given-name" value="${esc(DATA.first_name||'')}"></label>
+       <label>Last name<input id="i_last" oninput="infoReady()" autocomplete="family-name" value="${esc(DATA.last_name||'')}"></label>
+       <label>Cell phone<input id="i_phone" oninput="infoReady()" type="tel" inputmode="tel" autocomplete="tel" value="${esc(DATA.phone||'')}"></label>
+       <label>Email<input id="i_email" oninput="infoReady()" type="email" inputmode="email" autocomplete="email" value="${esc(DATA.email||'')}"></label>
+       <label>Zelle (the phone number or email you get paid at)<input id="i_zelle" oninput="infoReady()" autocomplete="off" value="${esc(DATA.zelle||'')}"></label>
       </div>
-      <button class="btn ${infoDone()?'ghost':'y'}" onclick="saveInfo()">Save my info</button><div id="pres-info"></div></div>
+    </div>
     ${rows}
-
+    <button class="btn y" id="saveinfo" style="margin-top:14px" onclick="saveInfo()" disabled>Save my info</button><div id="pres-info"></div>
   </div>`;
 }
 function paperMsg(k,msg,cls){const el=document.getElementById('pres-'+k);if(el)el.innerHTML=`<div class="res ${cls}">${esc(msg)}</div>`}
@@ -157,6 +155,7 @@ async function addPaper(kind,file){
     await load();paperMsg(kind,'✓ Got it.','ok');
   }catch(e){paperMsg(kind,'Could not send: '+e.message,'bad')}
 }
+function infoReady(){const b=document.getElementById('saveinfo');if(b)b.disabled=!['first','last','phone','email','zelle'].every(k=>document.getElementById('i_'+k).value.trim())}
 async function saveInfo(){
   const v=k=>document.getElementById('i_'+k).value.trim();
   const f={first:v('first'),last:v('last'),phone:v('phone'),email:v('email'),zelle:v('zelle')};
@@ -229,6 +228,7 @@ function render(){
     (done.length?`<details><summary>Done (${done.length})</summary>${done.map(card).join('')}</details>`:'')+
     (pending?'':`<details ${expired.length?'open':''}><summary>My papers</summary>${papersHtml(false)}</details>`)+
     `<p class="muted" style="text-align:center">Tip: add this page to your home screen.<br>iPhone: Share → Add to Home Screen. Android: ⋮ → Add to Home screen.</p>`;
+  infoReady();
 }
 async function accept(id){try{await apiAccept(id);await load()}catch(e){alertBox(id,e.message,'bad')}}
 function alertBox(id,msg,cls){RES[id]=`<div class="res ${cls}">${esc(msg)}</div>`;const el=document.getElementById('res-'+id);if(el)el.innerHTML=RES[id]}

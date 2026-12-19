@@ -622,7 +622,7 @@ function vendorForm(v){
     v?`${v.kind==='Subcontractor'&&v.portal_token?`<button type="button" class="btn ghost" onclick="copyText(portalUrl(byId('vendors','${v.id}')))">Copy sub's app link</button>`:''}<button type="button" class="btn red" onclick="doArchive('vendors','${v.id}','vendor')">Archive</button>`:'');
 }
 /* ---------- SUB PAPERS & APPROVAL ---------- */
-const SUB_PAPERS=[['photo_id','Photo ID',true,false],['w9','W-9',true,false],['workers_comp',"Workers' comp or exemption",true,true],['insurance','Insurance certificate',true,true],['license','License',false,true]];
+const SUB_PAPERS=[['photo_id','Photo ID',true,false],['w9','W-9',true,false],['workers_comp',"Workers' comp or exemption",true,true],['insurance','Insurance certificate',true,true]];
 const subDocs=v=>S.vendor_docs.filter(d=>d.vendor_id===v.id);
 const subDoc=(v,k)=>subDocs(v).filter(d=>d.kind===k).sort((a,b)=>(a.created_at||'').localeCompare(b.created_at||'')).slice(-1)[0];
 const subInfoDone=v=>!!(v.first_name&&v.last_name&&v.phone&&v.email&&v.zelle);
