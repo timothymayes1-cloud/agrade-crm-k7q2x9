@@ -136,6 +136,8 @@ label.f input:not([type=checkbox]),label.f select,label.f textarea{display:block
   .sheet{box-shadow:none;width:auto;min-height:100vh}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
+.embed h1{font-size:24px}
+.ej>.row.between:first-child>div:first-child{visibility:hidden}
 </style>
 </head>
 <body>
@@ -297,30 +299,31 @@ function ownerStats(o){
 function pie(){const st=OWNERS.map(o=>({o,...ownerStats(o)}));const tot=sum(st,s=>s.slices);st.forEach(s=>s.pct=tot?s.slices/tot:1/OWNERS.length);return st}
 
 /* ---------- shell & routing ---------- */
-const SECTIONS=[['home','Home',[]],
- ['sales','Sales',[['leads','Leads'],['addresses','Addresses']]],
- ['ops','Operations',[['jobs','Jobs'],['estimates','Estimates'],['subs','Subcontractors'],['photos','Photos']]],
- ['finance','Finance',[['invoices','Invoices'],['bills','Bills'],['money','Bank & Card'],['owners','Owners'],['reports','Reports']]]];
+const SECTIONS=[['calls','Calls',[['leads','Leads']]],
+ ['jobs','Jobs',[['addresses','Addresses'],['jobs','Calendar'],['estimates','Estimates'],['subs','Subcontractors'],['photos','Photos']]],
+ ['books','Books',[['invoices','Invoices'],['bills','Bills'],['money','Bank & Card'],['owners','Owners'],['reports','Reports']]]];
 const tabHref=k=>k==='leads'?'crm/':'#'+k;
 const secOf=a=>SECTIONS.find(([,,t])=>t.some(([k])=>k===a))||(a==='home'?SECTIONS[0]:null);
-const ICONS={home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',sales:'<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',ops:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',finance:'<path d="M12 3v18M17 7H9.5a3 3 0 0 0 0 6h5a3 3 0 0 1 0 6H6"/>'};
+const ICONS={calls:'<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/>',jobs:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',books:'<path d="M12 3v18M17 7H9.5a3 3 0 0 0 0 6h5a3 3 0 0 1 0 6H6"/>',home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',sales:'<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',ops:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',finance:'<path d="M12 3v18M17 7H9.5a3 3 0 0 0 0 6h5a3 3 0 0 1 0 6H6"/>'};
 function shell(active,body){
   const sec=secOf(active);
   $('#root').innerHTML=`${MODE==='demo'?'<div class="banner">SANDBOX: practice copy with fake data. Nothing here touches the live app. <a href="#" style="color:inherit" onclick="if(confirm(\'Reset the sandbox to the starting sample data?\')){localStorage.removeItem(\'agbsb_demo\');location.reload()}return false">Reset</a></div>':''}
-  <header class="top"><a class="brand" href="#home"><div class="badge">A</div><div class="wm">A-GRADE<span>GUTTERS</span></div></a>
-  <nav class="sec">${SECTIONS.map(([k,l,t])=>`<a href="${t.length?tabHref(t[0][0]):'#home'}" class="${sec&&sec[0]===k?'on':''}"><svg viewBox="0 0 24 24">${ICONS[k]}</svg><span>${l}</span></a>`).join('')}</nav>
+  <header class="top"><a class="brand" href="#addresses"><div class="badge">A</div><div class="wm">A-GRADE<span>GUTTERS</span></div></a>
+  <nav class="sec">${SECTIONS.map(([k,l,t])=>`<a href="${t.length?tabHref(t[0][0]):'#addresses'}" class="${sec&&sec[0]===k?'on':''}"><svg viewBox="0 0 24 24">${ICONS[k]}</svg><span>${l}</span></a>`).join('')}</nav>
   <div class="mode">${MODE==='supabase'?'<b>'+esc(USER?.email||'')+'</b>':'<b>Demo</b>'}</div>
   <a class="gear ${active==='settings'?'on':''}" href="#settings" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a></header>
   ${sec&&sec[2].length?`<nav class="sub">${sec[2].map(([k,l])=>`<a href="${tabHref(k)}" class="${k===active?'on':''}">${l}</a>`).join('')}</nav>`:''}
   <main>${body}</main>`;
 }
+let LAST_HASH='';
 function route(){
   if(!MODE)return;
+  const same=location.hash===LAST_HASH;LAST_HASH=location.hash;
   const parts=(location.hash.slice(1)||'home').split('/');
   const p=parts[0];
-  const pages={home:pageHomeBlank,subs:()=>pageBills('subs'),estimates:()=>pageDocs('estimate'),invoices:()=>pageDocs('invoice'),clients:pageAddresses,addresses:pageAddresses,addr:()=>pageAddr(parts[1]),bills:pageBills,money:pageMoney,owners:pageOwners,reports:pageReports,settings:pageSettings,doc:()=>pageDoc(parts[1],parts[2]),jobs:pageJobs,job:()=>pageJob(parts[1]),photos:pagePhotos,followups:pageAddresses,client:()=>clientToAddr(parts[1]),draw:()=>pageDraw(parts[1])};
+  const pages={home:pageAddresses,subs:()=>pageBills('subs'),estimates:()=>pageDocs('estimate'),invoices:()=>pageDocs('invoice'),clients:pageAddresses,addresses:pageAddresses,addr:()=>pageAddr(parts[1]),bills:pageBills,money:pageMoney,owners:pageOwners,reports:pageReports,settings:pageSettings,doc:()=>pageDoc(parts[1],parts[2]),jobs:pageJobs,job:()=>pageJob(parts[1]),photos:pagePhotos,followups:pageAddresses,client:()=>clientToAddr(parts[1]),draw:()=>pageDraw(parts[1])};
   (pages[p]||pageHome)();
-  window.scrollTo(0,0);
+  if(!same)window.scrollTo(0,0);
 }
 window.addEventListener('hashchange',route);
 
@@ -423,6 +426,7 @@ function pageDoc(id,arg){
   renderDoc();
 }
 function renderDoc(){
+  if(!CAP&&location.hash.startsWith('#addr/')){route();return}
   const d=DOC,inv=d.kind==='invoice',t=docTotals(d),s=d.id?docStatus(d):'new';
   const pays=d.id?S.payments.filter(p=>p.document_id===d.id):[];
   const statusOpts=inv?['draft','sent','void']:['draft','sent','approved','declined'];
@@ -500,12 +504,14 @@ function addItem(pid){const p=byId('price_items',pid);if(!p)return;DOC.items.pus
 function newClientForDoc(){clientForm(null,c=>{DOC.client_id=c.id;if(!DOC.job_address)DOC.job_address=c.address||''})}
 async function saveDoc(silent){
   const d=DOC;
+  if(!d.client_id&&d.address_id){const a=av(byId('addresses',d.address_id));
+    if(a.name){try{const c=await ins('clients',{name:a.name,phone:a.phone,email:a.email,address:a.address});await upd('addresses',a.id,{client_id:c.id});d.client_id=c.id}catch(e){toast(e.message,true);return false}}}
   if(!d.client_id){toast('Pick a client first',true);return false}
-  const row={kind:d.kind,number:+d.number,client_id:d.client_id,job_address:d.job_address,doc_date:d.doc_date||null,due_date:d.due_date||null,status:d.status,
+  const row={kind:d.kind,number:+d.number,client_id:d.client_id,address_id:d.address_id||null,job_address:d.job_address,doc_date:d.doc_date||null,due_date:d.due_date||null,status:d.status,
     items:d.items.map(i=>({desc:i.desc,qty:num(i.qty),unit:i.unit,price:num(i.price)})),discount:num(d.discount),tax_rate:num(d.tax_rate),deposit:num(d.deposit),notes:d.notes,estimate_id:d.estimate_id||null,pay_url:d.pay_url||null};
   try{
     if(d.id){await upd('documents',d.id,row);DOC=JSON.parse(JSON.stringify(byId('documents',d.id)));if(!silent)toast('Saved');renderDoc()}
-    else{const r=await ins('documents',row);DOC=JSON.parse(JSON.stringify(r));if(!silent)toast('Saved');location.hash='doc/'+r.id}
+    else{const r=await ins('documents',row);DOC=JSON.parse(JSON.stringify(r));if(!silent)toast('Saved');if(location.hash.startsWith('#addr/'))route();else location.hash='doc/'+r.id}
     return true;
   }catch(e){toast(e.message,true);return false}
 }
@@ -686,42 +692,78 @@ function pageAddresses(){
    return `<tr class="click" onclick="location.hash='addr/${a.id}'"><td><b>${esc(street(a.address))}</b><br><span class="muted">${esc(a.address.split(',').slice(1).join(',').trim())}</span></td><td>${stagePill(a)}</td><td>${esc(a.name)}</td><td>${a.phone?`<a href="tel:${esc(a.phone)}" onclick="event.stopPropagation()">${esc(a.phone)}</a>`:''}</td><td>${esc(next)}</td><td>${esc(v?.name||'')}</td></tr>`}).join('')||'<tr><td colspan="6" class="muted">No addresses yet.</td></tr>'}
   </table></div>`);
 }
+/* capture what a page would draw, to show it inside the address page */
+let CAP=false;
+function capture(fn){const real=shell;let out='';CAP=true;shell=(a,b)=>{out=b};try{fn()}finally{shell=real;CAP=false}return out}
+function addrView(id,k){FILT.ast={id,k,at:addrStep(byId('addresses',id))};route()}
+const fld=(id,label,val,type='text')=>`<label class="f">${label}<input id="${id}" type="${type}" value="${esc(val||'')}"></label>`;
 function pageAddr(id){
   const a0=byId('addresses',id);if(!a0){location.hash='addresses';return}
   const a=av(a0),c=a.client,docs=docsOf(a),jobs=jobsOf(a),reqs=addrReqs(a),k=addrStep(a);
-  const est=docs.find(d=>d.kind==='estimate'&&d.status==='approved')||docs.find(d=>d.kind==='estimate'),job=jobs[0];
+  const ests=docs.filter(d=>d.kind==='estimate'),est=ests.find(d=>d.status==='approved')||ests[0],job=jobs[0];
+  const pick=FILT.ast&&FILT.ast.id===id&&FILT.ast.at===k?FILT.ast.k:k;
   const fu=followups().map((f,i)=>({...f,i})).filter(f=>f.aid===id);
   const upcoming=a.est_at&&estDay(a)>=today();
-  const next=[['Set the estimate appointment',`estAppt('${id}')`],['Make the estimate',`location.hash='doc/new-estimate/${id}'`],[est&&est.status==='sent'?'Waiting for the client to sign':'Open the estimate',est?`location.hash='doc/${est?.id}'`:''],
-    ['Schedule the job and offer it to subs',`newJob(null,'${est?.id}',null,'${id}')`],['Open the job',job?`location.hash='job/${job.id}'`:''],['Do the final inspection',job?`location.hash='job/${job.id}'`:''],
-    ['Collect the final payment',est?`location.hash='doc/${est.id}'`:''],['Done: reviews and referrals run on their own','']][k];
-  const ph=S.photos.filter(p=>(p.document_id&&docs.some(d=>d.id===p.document_id))||(p.job_id&&jobs.some(j=>j.id===p.job_id)));
-  const ins_=job&&job.inspection||{},nIns=(ins_.checked||[]).filter(Boolean).length,L=window.AGBDocs?AGBDocs.INSPECT.length:9;
-  setTimeout(()=>loadPhotoUrls(ph),0);
+  const pays=est?S.payments.filter(p=>docs.some(d=>d.id===p.document_id)).sort((x,y)=>(x.pay_date||'').localeCompare(y.pay_date||'')):[];
+  const tot=est?docTotals(est).total:0,paid=sum(pays,p=>p.amount);
+  const drawCard=`<div class="card"><div class="row between"><h3 style="margin:0">Gutter drawing</h3><a class="btn ${a.drawing?'ghost':'y'} sm" href="#draw/${id}">${a.drawing?'Edit drawing':'Draw gutters'}</a></div>
+   ${a.drawing&&a.drawing.c?`<div style="margin-top:10px;max-width:520px">${AGBDraw.html(a.drawing)}</div>`:'<p class="muted">Draw the gutters and downspouts on the aerial photo or a plan PDF. It shows on the estimate.</p>'}</div>`;
+  const payCard=est?`<div class="card"><div class="row between"><h3 style="margin:0">Payments on estimate #${est.number}</h3><button class="btn sm y" onclick="addrPay('${est.id}')">Record payment</button></div>
+   <p>Total ${money(tot)} · Deposit ${money(num(est.deposit))} · Paid ${money(paid)} · <b>${paid>=tot-0.005&&tot>0?'Paid in full':'Balance '+money(tot-paid)}</b></p>
+   ${pays.map(p=>`<p class="muted">${fmtDate(p.pay_date)} · ${money(p.amount)}${p.method?' · '+esc(p.method):''}${p.notes?' · '+esc(p.notes):''}</p>`).join('')||'<p class="muted">No payments yet.</p>'}
+   <p><a href="#" onclick="copyText(docLink(byId('documents','${est.id}')));return false">Copy the client's documents link</a> · <a target="_blank" href="${docLink(est)}">open it</a></p></div>`:'<div class="card"><p class="muted">No estimate yet.</p></div>';
+  const jobHtml=job?capture(()=>pageJob(job.id)):'',jp=jobHtml.split(/<!--INSP-->|<!--PHOTOS-->/);
+  const noJob=`<div class="card"><h3>Schedule the install</h3><p class="muted">Makes the job from the signed estimate. Pick the date and sub next.</p><button class="btn y" onclick="newJob(null,'${est?est.id:''}',null,'${id}')">Make the job</button></div>`;
+  const apptForm=`<div class="card" style="border-color:var(--yellow)"><h3>${a.est_at?'Change the estimate appointment':'Set the estimate appointment'}</h3>
+   <form onsubmit="return estSave(event,'${id}')"><div class="row">
+    <label class="f">Date<input type="date" id="ea_d" value="${a.est_at?new Date(a.est_at).toLocaleDateString('en-CA'):''}" required></label>
+    <label class="f">Time<input type="time" id="ea_t" step="900" value="${a.est_at?new Date(a.est_at).toTimeString().slice(0,5):'10:00'}" required></label>
+    <label class="f" style="flex:1;min-width:220px">Note (gate code, dog, which side)<input id="ea_n" value="${esc(a.est_note||'')}"></label></div>
+    <div class="row"><button class="btn y">Save appointment</button>${a.est_at?`<button type="button" class="btn ghost" onclick="estCancel('${id}')">Cancel appointment</button>`:''}</div></form></div>`;
+  const views=[
+    /* 0 Lead */ ()=>`<div class="card"><h3>Contact</h3><div class="two">${fld('ac_name','Name',a.name)}${fld('ac_phone','Phone',a.phone,'tel')}${fld('ac_email','Email',a.email,'email')}${fld('ac_addr','Address',a.address)}</div>
+      <label class="f">Notes<textarea id="ac_notes">${esc(c?.notes||'')}</textarea></label><button class="btn" onclick="addrSaveContact('${id}')">Save contact</button></div>
+      ${reqs.length?`<div class="card"><h3>Where they came from</h3>${reqs.map(r=>`<p>${fmtDate((r.created_at||'').slice(0,10))} · ${esc(r.source||'')}${r.service?' · '+esc(r.service):''} · <span class="muted">${esc(r.message||'')}</span></p>`).join('')}</div>`:''}
+      ${apptForm}`,
+    /* 1 Appointment */ ()=>`${a.est_at?`<div class="card" style="border-color:${upcoming?'var(--yellow)':'var(--line)'}"><h3>Estimate appointment</h3><p><b>${esc(fmtWhen(a.est_at))}</b>${a.est_note?' · '+esc(a.est_note):''}</p>
+      <p class="muted">${a.est_confirmed_at?'Confirmation texted '+fmtDate(a.est_confirmed_at.slice(0,10)):'<b class="neg">Confirmation not sent yet</b>'}${a.est_reminded_at?' · Reminder texted':''}</p>
+      <div class="row"><button class="btn y sm" onclick="estText('${id}','confirm')" ${a.phone?'':'disabled'}>Text confirmation</button><button class="btn ghost sm" onclick="estText('${id}','remind')" ${a.phone?'':'disabled'}>Text reminder</button></div>
+      <p class="muted" style="max-width:680px;margin-top:10px">Confirmation text: "${esc(estConfirmMsg(a))}"</p></div>`:''}${apptForm}${drawCard}`,
+    /* 2 Estimate */ ()=>`${drawCard}<div class="embed">${capture(()=>est?pageDoc(est.id):pageDoc('new-estimate',id))}</div>`,
+    /* 3 Signed */ ()=>`${est?`<div class="card"><h3>Estimate #${est.number}: ${esc(docStatus(est))}</h3><p class="muted">${est.approved_at?`Signed online${est.approved_name?' by '+esc(est.approved_name):''} on ${fmtDate(est.approved_at.slice(0,10))}.`:est.status==='approved'?'Marked approved.':'Not signed yet. Text the estimate from the Estimate step.'}</p></div>`:''}
+      ${payCard}${job?'':noJob}`,
+    /* 4 Scheduled */ ()=>job?`<div class="embed ej">${jp[0]}</div>`:noJob,
+    /* 5 Installed */ ()=>job?`<div class="card"><div class="row between"><h3 style="margin:0">Install: ${esc(JOB_STATUS[jobStatus(job)]||'')}</h3><div class="row">${['submitted','rejected','accepted','scheduled'].includes(job.status)?`<button class="btn y" onclick="approveJob('${job.id}')">Approve for payment</button>`:''}${job.status==='submitted'?`<button class="btn red" onclick="rejectJob('${job.id}')">Send back</button>`:''}</div></div>
+      <p class="muted">${esc(byId('vendors',job.vendor_id)?.name||'No sub yet')} · ${fmtDate(job.scheduled_date)||'no date'} · sub price ${money(num(job.sub_price))}</p></div><div class="embed">${jp[2]||''}</div>`:noJob,
+    /* 6 Inspected */ ()=>job?`<div class="embed">${jp[1]||''}</div>`:noJob,
+    /* 7 Paid */ ()=>`${payCard}<div class="card"><h3>Reviews and referrals</h3><p class="muted">The review ask and the $100 referral text go out once the job is paid in full, then reminders on day 3 and day 7, then 6 months and 1 year.</p>
+      ${job&&job.review_requested_at?`<p>Review asked ${fmtDate(job.review_requested_at.slice(0,10))}.</p>`:''}</div>`
+  ];
   shell('addresses',`<p><a href="#addresses">‹ All addresses</a></p>
   <div class="row between"><div><h1 style="margin-bottom:4px">${esc(street(a.address))}</h1><p class="muted" style="margin:0 0 6px">${esc(a.address)} · <a target="_blank" href="https://maps.google.com/?q=${encodeURIComponent(a.address)}">map</a></p>${stagePill(a)}</div>
-   <div class="row"><button class="btn ghost" onclick="estAppt('${id}')">Estimate appointment</button><a class="btn ghost" href="#doc/new-estimate/${id}">+ Estimate</a><button class="btn ghost" onclick="newJob(null,null,null,'${id}')">+ Job</button></div></div>
-  <div class="card"><div class="row" style="gap:4px;flex-wrap:nowrap;overflow-x:auto">${STAGES.map((s,i)=>`<div style="flex:1;min-width:78px;text-align:center;padding:7px 4px;border-radius:5px;font-size:12px;font-weight:700;background:${i<k?'#10243E':i===k?'#FFC629':'#EEF1F5'};color:${i<k?'#fff':'#10243E'}">${i<k?'✓ ':''}${s}</div>`).join('')}</div>
-   <div class="row between" style="margin-top:12px"><div><span class="muted">Next:</span> <b>${next[0]}</b></div>${next[1]?`<button class="btn y" onclick="${next[1]}">Go</button>`:''}</div></div>
-  <div class="two"><div class="card"><div class="row between"><h3 style="margin:0">Contact</h3>${c?`<button class="btn sm ghost" onclick="clientForm(byId('clients','${c.id}'))">Edit</button>`:`<button class="btn sm y" onclick="addrContact('${id}')">Save as client</button>`}</div>
-    <p style="margin:8px 0 4px"><b>${esc(a.name||'No name yet')}</b>${c?'':' <span class="muted">(lead)</span>'}</p>
-    <p>${a.phone?`<a href="tel:${esc(a.phone)}">${esc(a.phone)}</a> · <a href="${smsHref(a.phone,'')}">Text</a>`:'<span class="muted">No phone yet</span>'}${a.email?' · '+esc(a.email):''}</p>
-    ${c&&S.addresses.filter(x=>x.client_id===c.id).length>1?`<p class="muted">${esc(c.name)} has ${S.addresses.filter(x=>x.client_id===c.id).length} addresses: ${S.addresses.filter(x=>x.client_id===c.id&&x.id!==id).map(x=>`<a href="#addr/${x.id}">${esc(street(x.address))}</a>`).join(', ')}</p>`:''}
-    ${c&&c.notes?`<p class="muted">${esc(c.notes)}</p>`:''}</div>
-   <div class="card"><h3>Sub</h3>${job?`<p><b>${esc(byId('vendors',job.vendor_id)?.name||'Not assigned yet')}</b></p><p class="muted">${job.scheduled_date?'Install '+fmtDate(job.scheduled_date):'Not scheduled'} · ${esc(JOB_STATUS[jobStatus(job)]||'')} · <a href="#job/${job.id}">open job</a></p>`:'<p class="muted">No job yet.</p>'}</div></div>
-  ${a.est_at?`<div class="card" style="border-color:${upcoming?'var(--yellow)':'var(--line)'}"><h3>Estimate appointment</h3>
-    <p><b>${esc(fmtWhen(a.est_at))}</b>${a.est_note?' · '+esc(a.est_note):''}</p>
-    ${upcoming?`<p class="muted">${a.est_confirmed_at?'Confirmation texted '+fmtDate(a.est_confirmed_at.slice(0,10)):'<b class="neg">Confirmation not sent yet</b>'}${a.est_reminded_at?' · Reminder texted':''}</p>
-    <div class="row"><button class="btn y sm" onclick="estText('${id}','confirm')" ${a.phone?'':'disabled'}>Text confirmation</button><button class="btn ghost sm" onclick="estText('${id}','remind')" ${a.phone?'':'disabled'}>Text reminder</button><button class="btn ghost sm" onclick="estAppt('${id}')">Change</button></div>
-    <p class="muted" style="max-width:680px;margin-top:10px">Confirmation text: "${esc(estConfirmMsg(a))}"</p>`:`<p class="muted">Visit done.</p>`}</div>`:''}
-  ${fu.length?`<div class="card"><h3>Messages to send</h3>${fu.map(f=>`<p><b>${f.kind}</b>: ${f.what} <button class="btn sm y" onclick="sendFU(${f.i},'text')" ${a.phone?'':'disabled'}>Text</button> <button class="btn sm ghost" onclick="sendFU(${f.i},'skip')">Skip</button></p>`).join('')}</div>`:''}
-  <div class="card"><div class="row between"><h3 style="margin:0">Gutter drawing</h3><a class="btn ${a.drawing?'ghost':'y'} sm" href="#draw/${id}">${a.drawing?'Edit drawing':'Draw gutters'}</a></div>
-   ${a.drawing&&a.drawing.c?`<div style="margin-top:10px">${AGBDraw.html(a.drawing,{vh:55})}</div>`:'<p class="muted">Draw the gutters and downspouts on the aerial photo or a plan PDF. It shows on the estimate.</p>'}</div>
-  <div class="two"><div class="card"><h3>Estimates, invoices and payments</h3>${docs.map(d=>{const pays=S.payments.filter(p=>p.document_id===d.id);return `<p><a href="#doc/${d.id}">${d.kind==='estimate'?'Estimate':'Invoice'} #${d.number}</a> · ${money(docTotals(d).total)} · ${esc(docStatus(d))}${d.share_token?` · <a href="#" onclick="copyText(docLink(byId('documents','${d.id}')));return false">copy client link</a>`:''}</p>${pays.map(p=>`<p class="muted" style="margin:-6px 0 8px 14px">Paid ${money(p.amount)} on ${fmtDate(p.pay_date)}${p.method?' · '+esc(p.method):''}</p>`).join('')}`}).join('')||'<p class="muted">None yet.</p>'}</div>
-   <div class="card"><h3>Jobs</h3>${jobs.map(j=>`<p><a href="#job/${j.id}">${fmtDate(j.scheduled_date)||'Not scheduled'}</a> · ${esc(JOB_STATUS[jobStatus(j)]||'')} · ${esc(byId('vendors',j.vendor_id)?.name||'no sub yet')}</p>`).join('')||'<p class="muted">None yet.</p>'}
-    ${job?`<p class="muted">Inspection: ${ins_.passed_at?'passed '+fmtDate(ins_.passed_at.slice(0,10)):nIns+' of '+L+' checked'} · <a href="#job/${job.id}">checklist</a></p>`:''}</div></div>
-  <div class="card"><h3>Photos</h3><div class="row">${ph.map(p=>`<div style="text-align:center"><a target="_blank" data-ph="${p.id}"><img data-ph="${p.id}" style="width:130px;height:100px;object-fit:cover;border-radius:6px;background:#EEF1F5;display:block"></a><span class="muted">${esc(p.kind||'')}</span></div>`).join('')||'<span class="muted">Before photos go on the estimate. After photos come from the sub.</span>'}</div></div>
-  ${reqs.length?`<div class="card"><h3>Where they came from</h3>${reqs.map(r=>`<p>${fmtDate((r.created_at||'').slice(0,10))} · ${esc(r.source||'')} · <span class="muted">${esc(r.message||'')}</span></p>`).join('')}</div>`:''}`);
+   <div style="text-align:right"><b>${esc(a.name||'No name yet')}</b>${c?'':' <span class="muted">(lead)</span>'}<br>${a.phone?`<a href="tel:${esc(a.phone)}">${esc(a.phone)}</a> · <a href="${smsHref(a.phone,'')}">Text</a>`:'<span class="muted">No phone</span>'}
+    <br><span class="muted">Sub: ${esc(job&&byId('vendors',job.vendor_id)?.name||'none yet')}</span>
+    ${c&&S.addresses.filter(x=>x.client_id===c.id).length>1?`<br><span class="muted">Also: ${S.addresses.filter(x=>x.client_id===c.id&&x.id!==id).map(x=>`<a href="#addr/${x.id}">${esc(street(x.address))}</a>`).join(', ')}</span>`:''}</div></div>
+  <div class="card" style="padding:12px"><div class="row" style="gap:4px;flex-wrap:nowrap;overflow-x:auto">${STAGES.map((s,i)=>`<button onclick="addrView('${id}',${i})" style="flex:1;min-width:84px;cursor:pointer;text-align:center;padding:9px 4px;border-radius:5px;font:700 13px Barlow,sans-serif;border:2px solid ${i===pick?'#10243E':'transparent'};background:${i<k?'#10243E':i===k?'#FFC629':'#EEF1F5'};color:${i<k?'#fff':'#10243E'}">${i<k?'✓ ':''}${s}</button>`).join('')}</div>
+   ${pick!==k?`<p class="muted" style="margin:10px 0 0">Looking at <b>${STAGES[pick]}</b>. The job is at <b>${STAGES[k]}</b>. <a href="#" onclick="addrView('${id}',${k});return false">Back to the current step</a></p>`:''}</div>
+  ${fu.length?`<div class="card" style="border-color:var(--yellow)"><h3>Messages to send</h3>${fu.map(f=>`<p><b>${f.kind}</b>: ${f.what} <button class="btn sm y" onclick="sendFU(${f.i},'text')" ${a.phone?'':'disabled'}>Text</button> <button class="btn sm ghost" onclick="sendFU(${f.i},'skip')">Skip</button></p>`).join('')}</div>`:''}
+  <h2 style="margin:18px 0 8px">${STAGES[pick]}</h2>
+  ${views[pick]()}`);
+  if(pick===2)docRecalc();
+  const ph=S.photos.filter(p=>(p.document_id&&docs.some(d=>d.id===p.document_id))||(p.job_id&&jobs.some(j=>j.id===p.job_id)));
+  if(ph.length)loadPhotoUrls(ph);
+}
+function addrPay(docId){DOC=JSON.parse(JSON.stringify(byId('documents',docId)));payForm()}
+async function addrSaveContact(id){
+  const a=av(byId('addresses',id)),v=k=>$('#ac_'+k).value.trim();
+  const row={name:v('name'),phone:v('phone'),email:v('email'),notes:v('notes'),address:v('addr')||a.address};
+  if(!row.name){toast('Add a name',true);return}
+  try{
+    if(a.client)await upd('clients',a.client.id,row);
+    else{const c=await ins('clients',row);await upd('addresses',id,{client_id:c.id});for(const r of addrReqs(a))await upd('requests',r.id,{client_id:c.id})}
+    if(row.address!==a.address)await upd('addresses',id,{address:row.address});
+    toast('Contact saved');route();
+  }catch(e){toast(e.message,true)}
 }
 function addrContact(id){
   const a=av(byId('addresses',id));
@@ -1418,7 +1460,7 @@ async function newJob(date,fromDoc,clientId,addrId){
       scope:d?(d.items||[]).map(i=>`${num(i.qty)} ${i.unit||''} ${i.desc}`.replace(/\s+/g,' ').trim()).join('\n'):'',
       ...(MODE==='demo'?{upload_key:uid()}:{})});
     if(j.address)geocodeJob(j.id,true);
-    location.hash='job/'+j.id;
+    if(location.hash.startsWith('#addr/'))route();else location.hash='job/'+j.id;
   }catch(e){toast(e.message,true)}
 }
 async function geocodeJob(id,quiet){
@@ -1469,7 +1511,7 @@ function pageJob(id){
     <label class="f">Notes for the sub (gate code, dog, etc.)<textarea id="j_notes">${esc(j.notes||'')}</textarea></label>
    </div></div>
    <div class="mact"><button class="btn" onclick="saveJob('${id}',true)">Save job</button></div></div>
-  ${inspCard(j)}
+  <!--INSP-->${inspCard(j)}<!--PHOTOS-->
   <div class="card"><div class="row between"><h3>Photos</h3>
    <div class="row"><select id="ownKind">${opts(photoKinds())}</select>
     <label class="btn y" style="margin:0">Take photo<input type="file" accept="image/*" capture="environment" style="display:none" onchange="ownerPhoto('${id}',this.files[0])"></label></div></div>
