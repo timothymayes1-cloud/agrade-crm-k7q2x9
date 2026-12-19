@@ -626,9 +626,21 @@ const SUB_PAPERS=[['photo_id','Photo ID',true,false],['w9','W-9',true,false],['w
 const subDocs=v=>S.vendor_docs.filter(d=>d.vendor_id===v.id);
 const subDoc=(v,k)=>subDocs(v).filter(d=>d.kind===k).sort((a,b)=>(a.created_at||'').localeCompare(b.created_at||'')).slice(-1)[0];
 const subInfoDone=v=>!!(v.first_name&&v.last_name&&v.phone&&v.email&&v.zelle);
-function subMissing(v){const m=SUB_PAPERS.filter(p=>p[2]&&!subDoc(v,p[0])).map(p=>p[1]);if(!subInfoDone(v))m.push('Their info (name, phone, email, Zelle)');return m}
+function subMissing(v){const m=[];if(!subInfoDone(v))m.push('Their info (name, phone, email, Zelle)');
+  for(const [k,name,req,hasExp] of SUB_PAPERS){if(!req)continue;const d=subDoc(v,k);
+    if(!d||(k==='insurance'&&d.source!=='owner'))m.push(k==='insurance'?'Insurance certificate from their agent':name);
+    else if(hasExp&&!d.expires)m.push(name+' expiry date');}
+  return m}
+const subReady=v=>!subMissing(v).length&&!subExpired(v).length;
+async function subRecheck(vid,before){
+  if(MODE==='supabase'){const {data,error}=await sb.from('vendors').select('*').eq('id',vid).single();if(!error&&data){const i=S.vendors.findIndex(x=>x.id===vid);if(i>=0)S.vendors[i]=data}}
+  else{const v=byId('vendors',vid);if(v&&(v.status||'pending')==='pending'&&subReady(v))await upd('vendors',vid,{status:'active',approved_at:new Date().toISOString(),w9_on_file:true,is_1099:true})}
+  const v=byId('vendors',vid);route();subView(vid);
+  if(before!=='active'&&v.status==='active'){toast('Everything is in. '+v.name+' is approved.');
+    if(v.phone&&confirm('Text '+v.name+' that they are approved?'))location.href=smsHref(v.phone,subApprovedMsg(v))}
+}
 function subExpired(v){return SUB_PAPERS.filter(p=>{const d=subDoc(v,p[0]);return d&&d.expires&&d.expires<today()}).map(p=>p[1])}
-function subStatusPill(v){if(v.status!=='active')return `<span class="pill sent">setup ${SUB_PAPERS.filter(p=>p[2]&&subDoc(v,p[0])).length+(subInfoDone(v)?1:0)}/${SUB_PAPERS.filter(p=>p[2]).length+1}</span>`;
+function subStatusPill(v){if(v.status==='paused')return '<span class="pill overdue">paused</span>';if(v.status!=='active')return `<span class="pill sent">setup ${SUB_PAPERS.filter(p=>p[2]&&subDoc(v,p[0])).length+(subInfoDone(v)?1:0)}/${SUB_PAPERS.filter(p=>p[2]).length+1}</span>`;
   return subExpired(v).length?'<span class="pill overdue">papers expired</span>':'<span class="pill paid">active</span>'}
 const subSetupMsg=v=>`Hi ${v.first_name||(v.name||'').split(' ')[0]}, it's A-Grade Gutters. Here's your setup link: ${portalUrl(v)} . Tap Share, then Add to Home Screen. Please ask your insurance agent to email your insurance certificate to ${SET.email}.`;
 const subApprovedMsg=v=>`Your insurance is in and you're approved! Job offers will come to your A-Grade link: ${portalUrl(v)}`;
@@ -641,28 +653,28 @@ function subView(id){
   ${SUB_PAPERS.map(([k,name,req,hasExp])=>{const d=subDoc(v,k);const old=d&&d.expires&&d.expires<today();
     return `<tr><td><b>${esc(name)}</b>${req?'':' <span class="muted">(optional)</span>'}</td>
     <td>${d?`<span class="pill ${old?'overdue':'paid'}">${old?'expired':'in'}</span> ${fmtDate((d.created_at||'').slice(0,10))} by ${d.source==='owner'?'A-Grade':'sub'}`:`<span class="pill ${req?'overdue':''}">missing</span>`}</td>
-    <td>${hasExp&&d?`<input type="date" value="${d.expires||''}" onchange="subDocExpires('${d.id}',this.value)">`:''}</td>
+    <td>${hasExp?(d?`<input type="date" value="${d.expires||''}" onchange="subDocExpires('${d.id}',this.value)">`:`<input type="date" id="oexp-${k}">`):''}</td>
     <td class="r" style="white-space:nowrap">${d?`<button class="btn sm ghost" onclick="subDocOpen('${d.id}')">View</button> `:''}<label class="btn sm ghost">Upload<input type="file" style="display:none" accept="image/*,application/pdf" onchange="subDocUpload('${v.id}','${k}',this.files[0])"></label></td></tr>`}).join('')}
   </table></div>
-  ${!active&&miss.length?`<p class="muted">Still missing: ${miss.map(esc).join(', ')}. The insurance certificate usually comes from their agent by email: save it, then Upload it here.</p>`:''}
+  ${!active&&miss.length?`<p class="muted">Still missing: ${miss.map(esc).join(', ')}. When their agent emails the insurance certificate, set its expiry date, then Upload it here. ${v.status==='paused'?'':'The sub turns active by itself once everything is in.'}</p>`:''}
   ${exp.length?`<p style="color:var(--red)"><b>Expired:</b> ${exp.map(esc).join(', ')}. Don't offer jobs until it's replaced.</p>`:''}
   <div class="mact">
    <button class="btn ghost" onclick="closeModal();vendorForm(byId('vendors','${v.id}'))">Edit details</button>
    <button class="btn ghost" onclick="copyText(portalUrl(byId('vendors','${v.id}')))">Copy link</button>
    ${v.phone?`<a class="btn ghost" href="${smsHref(v.phone,subSetupMsg(v))}">Text setup link</a>`:''}
-   ${active?`<button class="btn ghost" onclick="subSetStatus('${v.id}','pending')">Pause (back to setup)</button>`
-     :`<button class="btn y" ${miss.length?'disabled title="Papers and their info are needed first"':''} onclick="subSetStatus('${v.id}','active')">Approve sub</button>`}
+   ${active?`<button class="btn ghost" onclick="subSetStatus('${v.id}','paused')">Pause</button>`
+     :v.status==='paused'?`<button class="btn y" ${miss.length?'disabled title="Papers and their info are needed first"':''} onclick="subSetStatus('${v.id}','active')">Turn back on</button>`:''}
    <button class="btn ghost" onclick="closeModal()">Close</button></div>`,true);
 }
 async function subSetStatus(id,st){
   const v=byId('vendors',id);
   if(st==='active'&&subMissing(v).length){toast('Still missing: '+subMissing(v).join(', '),true);return}
-  try{await upd('vendors',id,st==='active'?{status:'active',approved_at:new Date().toISOString(),w9_on_file:true,is_1099:true}:{status:'pending'});
-    toast(st==='active'?'Approved':'Moved back to setup');route();subView(id);
+  try{await upd('vendors',id,st==='active'?{status:'active',approved_at:new Date().toISOString(),w9_on_file:true,is_1099:true}:{status:'paused'});
+    toast(st==='active'?'Turned back on':'Paused. No new jobs until you turn them back on.');route();subView(id);
     if(st==='active'&&v.phone&&confirm('Text '+v.name+' that they are approved?'))location.href=smsHref(v.phone,subApprovedMsg(v));
   }catch(e){toast(e.message,true)}
 }
-async function subDocExpires(docId,val){try{await upd('vendor_docs',docId,{expires:val||null});toast('Saved');const d=byId('vendor_docs',docId);route();subView(d.vendor_id)}catch(e){toast(e.message,true)}}
+async function subDocExpires(docId,val){try{const d=byId('vendor_docs',docId),before=byId('vendors',d.vendor_id).status||'pending';await upd('vendor_docs',docId,{expires:val||null});toast('Saved');await subRecheck(d.vendor_id,before)}catch(e){toast(e.message,true)}}
 async function subDocOpen(docId){
   const d=byId('vendor_docs',docId);if(!d)return;
   if(MODE!=='supabase'){toast('Files can only be opened when connected to Supabase.',true);return}
@@ -675,14 +687,17 @@ async function subDocUpload(vid,kind,file){
   if(!file)return;const v=byId('vendors',vid);
   const isPdf=file.type==='application/pdf'||/\.pdf$/i.test(file.name);
   if(!isPdf&&!/^image\//.test(file.type||'')){toast('Use a photo or a PDF.',true);return}
+  const hasExp=SUB_PAPERS.find(p=>p[0]===kind)[3],ex=document.getElementById('oexp-'+kind);
+  if(hasExp&&ex&&!ex.value){toast('Set the expiry date first, then Upload.',true);return}
+  const before=v.status||'pending';
   toast('Uploading...');
   try{
     let path='demo/'+kind;const ext=isPdf?'pdf':'jpg',type=isPdf?'application/pdf':'image/jpeg';
     if(MODE==='supabase'){const blob=isPdf?file:await shrinkPhoto(file,2400,.85);path=`${v.papers_key}/${kind}-${uid()}.${ext}`;
       const {error}=await sb.storage.from('sub-papers').upload(path,blob,{contentType:type});if(error)throw error}
     for(const d of subDocs(v).filter(d=>d.kind===kind))await archive('vendor_docs',d.id);
-    await ins('vendor_docs',{vendor_id:vid,kind,path,file_name:(file.name||'').slice(0,200),content_type:type,source:'owner'});
-    toast('Uploaded. Add the expiry date if it has one.');route();subView(vid);
+    await ins('vendor_docs',{vendor_id:vid,kind,path,file_name:(file.name||'').slice(0,200),content_type:type,source:'owner',expires:ex&&ex.value||null});
+    toast('Uploaded');await subRecheck(vid,before);
   }catch(e){toast(e.message,true)}
 }
 function billForm(b){

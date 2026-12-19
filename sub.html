@@ -107,7 +107,7 @@ const PAPERS=[
   {k:'photo_id',name:'Photo ID',help:'Front of your driver license or state ID',req:true},
   {k:'w9',name:'W-9',help:'Signed IRS form W-9 (blank form at irs.gov/w9)',req:true},
   {k:'workers_comp',name:"Workers' comp or exemption",help:"Your workers' comp certificate or Florida exemption certificate",req:true,exp:true},
-  {k:'insurance',name:'Insurance certificate',help:'Your insurance agent can email it to office@agradegutters.com instead',req:true,exp:true}];
+  {k:'insurance',name:'Insurance certificate',help:'Ask your insurance agent to email it to office@agradegutters.com. A-Grade adds it here.',req:true,agent:true}];
 const fmtD=d=>d?new Date(d.slice(0,10)+'T12:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):'';
 const lastPaper=k=>(DATA.papers||[]).filter(p=>p.kind===k).slice(-1)[0];
 const infoDone=()=>!!(DATA.first_name&&DATA.last_name&&DATA.phone&&DATA.email&&DATA.zelle);
@@ -116,10 +116,10 @@ const PAPERS_TOTAL=PAPERS.filter(p=>p.req).length+1;
 function papersHtml(setup){
   const rows=PAPERS.map(p=>{const have=lastPaper(p.k);const expired=have&&have.expires&&have.expires<today();
     return `<div class="paper"><div><div class="nm">${esc(p.name)}${p.req?'':' <span class="muted">(if you have one)</span>'}</div>
-      <div class="st">${have?(expired?`<span class="no">✗ Expired ${fmtD(have.expires)}. Add the new one.</span>`:`<span class="ok">✓ Sent ${fmtD(have.created_at)}${have.source==='owner'?' by A-Grade':''}</span>${have.expires?` <span class="muted">· expires ${fmtD(have.expires)}</span>`:''}`):`<span class="muted">${esc(p.help)}</span>`}</div>
+      <div class="st">${have?(expired?`<span class="no">✗ Expired ${fmtD(have.expires)}. ${p.agent?'Ask your agent to email the new one to office@agradegutters.com.':'Add the new one.'}</span>`:`<span class="ok">✓ ${p.agent?'Received':'Sent'} ${fmtD(have.created_at)}${have.source==='owner'&&!p.agent?' by A-Grade':''}</span>${have.expires?` <span class="muted">· expires ${fmtD(have.expires)}</span>`:''}`):`<span class="muted">${esc(p.help)}</span>`}</div>
       ${p.exp?`<label class="exp">Expires <input type="date" id="exp-${p.k}" value="${esc(have&&!expired&&have.expires||'')}"></label>`:''}
       <div id="pres-${p.k}"></div></div>
-      <label class="btn ${have&&!expired?'ghost':'y'} go">${have?'Replace':'Add'}<input type="file" accept="image/*,application/pdf" onchange="addPaper('${p.k}',this.files[0])"></label></div>`}).join('');
+      ${p.agent?'':`<label class="btn ${have&&!expired?'ghost':'y'} go">${have?'Replace':'Add'}<input type="file" accept="image/*,application/pdf" onchange="addPaper('${p.k}',this.files[0])"></label>`}</div>`}).join('');
   const done=papersDone();
   return `<div class="card">
     ${setup?`<h2>Subcontractor setup</h2><p class="muted" style="margin-top:0">Take a photo of each paper or pick a file. Once A-Grade has your insurance certificate and approves you, jobs show up here.</p>`:''}
@@ -143,6 +143,7 @@ async function addPaper(kind,file){
   if(!isPdf&&!/^image\//.test(file.type||'image/')){paperMsg(kind,'Use a photo or a PDF.','bad');return}
   if(isPdf&&file.size>15e6){paperMsg(kind,'That PDF is too big. Take a photo of it instead.','bad');return}
   const exp=(document.getElementById('exp-'+kind)||{}).value||null;
+  if(PAPERS.find(p=>p.k===kind).exp&&!exp){paperMsg(kind,'Enter the expiry date first, then add the paper.','bad');return}
   paperMsg(kind,'Sending...','wait');
   try{
     const blob=isPdf?file:await shrinkPhoto(file,2400,.85);const ext=isPdf?'pdf':'jpg',type=isPdf?'application/pdf':'image/jpeg';
@@ -167,7 +168,7 @@ async function saveInfo(){
   if(!/@/.test(f.zelle)&&digits(f.zelle).length<10){paperMsg('info','For Zelle, enter a 10-digit phone number or an email.','bad');return}
   try{if(sb){const {error}=await sb.rpc('portal_set_info',{p_token:TOKEN,p_first:f.first,p_last:f.last,p_phone:f.phone,p_email:f.email,p_zelle:f.zelle});if(error)throw error}
     else Demo.setInfo(f);
-    await load();paperMsg('info','✓ Saved.','ok')}catch(e){paperMsg('info','Could not save: '+e.message,'bad')}
+    await load();if(DATA.status!=='active')paperMsg('info',"✓ Saved. Your jobs show up here as soon as your papers and insurance are in.",'ok')}catch(e){paperMsg('info','Could not save: '+e.message,'bad')}
 }
 
 /* photo helpers */
