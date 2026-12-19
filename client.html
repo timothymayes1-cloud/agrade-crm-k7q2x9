@@ -12,7 +12,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@700;800&family=Graduate&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
-<script src="drawing.js?v=3"></script>
+<script src="drawing.js?v=5"></script>
+<script src="clientdocs.js?v=5"></script>
 <style>
 :root{--navy:#10243E;--yellow:#FFC629;--red:#C4261D;--mist:#EEF1F5;--line:#C9D0D8;--soft:#5B6B80;--green:#2f8f4e}
 *{box-sizing:border-box}
@@ -49,6 +50,7 @@ td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 .tot{margin-left:auto;width:290px;margin-top:12px}.tot div{display:flex;justify-content:space-between;padding:4px 10px}
 .tot .big{background:var(--navy);color:var(--yellow);padding:8px 10px;font-family:"Barlow Condensed";font-weight:800;font-size:21px}
 .terms{margin-top:24px;display:grid;grid-template-columns:1fr 1fr;gap:18px;line-height:1.45;font-size:13px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}.tabs a{padding:8px 12px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--navy);text-decoration:none;font-weight:600;font-size:14px}.tabs a.on{background:var(--navy);color:#fff;border-color:var(--navy)}
 .foot{background:var(--yellow);color:var(--navy);text-align:center;padding:12px;font-family:"Barlow Condensed";font-weight:800;font-size:18px;text-transform:uppercase;letter-spacing:.5px}
 @media(max-width:640px){.who,.terms{grid-template-columns:1fr}.tot{width:100%}.title{text-align:left}.band{padding:18px}.body{padding:16px}.hide-s{display:none}}
 @media print{body{background:#fff}main{padding:0;max-width:none}.noprint{display:none!important}.sheet{border:0}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
@@ -77,13 +79,21 @@ const Demo={
   find(d){return (d?.documents||[]).find(x=>x.share_token===TOKEN&&!x.archived&&x.status!=='void')},
   get(){const d=this.load(),x=this.find(d);if(!x)return null;if(!x.viewed_at){x.viewed_at=new Date().toISOString();this.save(d)}
     const c=(d.clients||[]).find(c=>c.id===x.client_id)||{};
-    return {...x,paid:(d.payments||[]).filter(p=>p.document_id===x.id&&!p.archived).reduce((s,p)=>s+num(p.amount),0),client:c,settings:d.settings||{}}},
+    const A=(d.addresses||[]).find(a=>a.id&&a.id===x.address_id),docs=(d.documents||[]).filter(y=>A?y.address_id===A.id:y.client_id===x.client_id).map(y=>y.id),pays=(d.payments||[]).filter(p=>docs.includes(p.document_id)&&!p.archived);
+    const jobs=(d.jobs||[]).filter(j=>(A?j.address_id===A.id:j.client_id===x.client_id)&&!j.archived).map(j=>j.id),ph=(d.photos||[]).filter(p=>!p.archived);
+    const photos={before:ph.filter(p=>p.kind==='Before'&&docs.includes(p.document_id)).map(p=>p.path),after:ph.filter(p=>jobs.includes(p.job_id)&&p.kind!=='Before'&&(p.passed||p.source==='owner')).map(p=>p.path)};
+    const jb=(d.jobs||[]).filter(j=>(A?j.address_id===A.id:j.client_id===x.client_id)&&!j.archived).sort((a,b)=>(a.document_id===x.id?-1:0)-(b.document_id===x.id?-1:0))[0];
+    return {...x,photos,inspection:jb?.inspection||null,paid:(d.payments||[]).filter(p=>p.document_id===x.id&&!p.archived).reduce((s,p)=>s+num(p.amount),0),payments:pays,drawing:A?.drawing||x.drawing||c.drawing,job_address:x.job_address||A?.address,client:c,settings:d.settings||{}}},
   respond(ok,name,note){const d=this.load(),x=this.find(d);if(!x||x.kind!=='estimate')throw new Error('Estimate not found');
     if(['approved','declined'].includes(x.status))throw new Error('This estimate was already answered');
     if(ok&&String(name||'').trim().length<2)throw new Error('Type your name to approve');
     Object.assign(x,{status:ok?'approved':'declined',approved_at:new Date().toISOString(),approved_name:String(name||'').trim(),client_note:note});this.save(d)}
 };
-async function apiGet(){if(sb){const {data,error}=await sb.rpc('doc_get',{p_token:TOKEN});if(error)throw error;return data}return Demo.get()}
+async function apiGet(){if(sb){const {data,error}=await sb.rpc('doc_get',{p_token:TOKEN});if(error)throw error;
+  const ph=data&&data.photos,all=ph?[...(ph.before||[]),...(ph.after||[])]:[];
+  if(all.length){const r=await sb.storage.from('job-photos').createSignedUrls(all,86400);const m={};(r.data||[]).forEach(x=>{if(x.signedUrl)m[x.path]=x.signedUrl});
+    ph.before=(ph.before||[]).map(x=>m[x]).filter(Boolean);ph.after=(ph.after||[]).map(x=>m[x]).filter(Boolean)}
+  return data}return Demo.get()}
 async function apiRespond(ok,name,note){if(sb){const {error}=await sb.rpc('doc_respond',{p_token:TOKEN,p_approve:ok,p_name:name,p_note:note});if(error)throw error}else Demo.respond(ok,name,note)}
 
 let D=null,SET=DEF;
@@ -162,9 +172,23 @@ async function load(){
   if(!D){$('#app').innerHTML=`<div class="card"><h2>Link not active</h2><p>This link isn't active anymore. Text or call A-Grade Gutters at ${esc(DEF.phone)}.</p></div>`;return}
   SET={...DEF,...(D.settings||{})};
   document.title=`A-Grade Gutters ${D.kind==='invoice'?'Invoice':'Estimate'} #${D.number}`;
-  $('#app').innerHTML=`<div class="noprint">${actions(D)}</div>${sheet(D)}
+  render();
+}
+const VIEW=()=>(location.hash.match(/[&#]v=([a-z0-9]+)/i)||[])[1]||'estimate';
+const H={esc,money,fmtDate,num,totals,paidInFull:d=>{const t=totals({...d,kind:'estimate'}).total,p=(d.payments||[]).reduce((s,x)=>s+num(x.amount),0)||num(d.paid);return t>0&&p>=t-0.005}};
+function docSheet(k,d){
+  return `<div class="sheet"><div class="band"><div class="logo"><div class="badge">A</div><div class="wm">A-GRADE<span>GUTTERS</span></div></div>
+    <div class="title"><h1>${AGBDocs.title(k)}</h1><div>Estimate #${esc(d.number)} · ${esc(d.client?.name||'')}</div></div></div>
+   <div class="contact">${esc(SET.company)} · Text or call ${esc(SET.phone)} · ${esc(SET.website)} · ${esc(SET.email)}</div>
+   <div class="body">${AGBDocs.body(k,d,H)}</div><div class="foot">Text or call ${esc(SET.phone)} · ${esc(SET.website)}</div></div>`;
+}
+function render(){
+  const D2=D;if(!D2)return;const v=VIEW(),tabs=window.AGBDocs?AGBDocs.list(D2):[],k=tabs.some(t=>t.k===v)?v:'estimate';
+  const nav=tabs.length>1?`<div class="lab noprint">Your documents</div><nav class="tabs noprint">${tabs.map(t=>`<a href="#t=${TOKEN}&v=${t.k}" class="${t.k===k?'on':''}">${esc(t.t)}</a>`).join('')}</nav>`:'';
+  $('#app').innerHTML=`${k==='estimate'?`<div class="noprint">${actions(D2)}</div>`:''}${nav}${k==='estimate'?sheet(D2):docSheet(k,D2)}
    <div class="row noprint" style="margin-top:14px;justify-content:center"><button class="btn ghost" onclick="print()">Print or save PDF</button><a class="btn ghost" href="sms:${(SET.phone||'').replace(/[^\d]/g,'')}">Text us</a></div>`;
 }
+window.addEventListener('hashchange',()=>{render();scrollTo(0,0)});
 load();
 </script>
 </body>

@@ -15,7 +15,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700;800&family=Graduate&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
-<script src="drawing.js?v=3"></script>
+<script src="drawing.js?v=5"></script>
+<script src="clientdocs.js?v=5"></script>
 <script src="https://cdn.plaid.com/link/v2/stable/link-initialize.js"></script>
 <style>
 :root{--navy:#10243E;--navy2:#1a3556;--yellow:#FFC629;--red:#C4261D;--lred:#FF6A5C;--mist:#EEF1F5;--line:#C9D0D8;--soft:#5B6B80;--green:#2f8f4e}
@@ -135,6 +136,8 @@ label.f input:not([type=checkbox]),label.f select,label.f textarea{display:block
   .sheet{box-shadow:none;width:auto;min-height:100vh}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
+.embed h1{font-size:24px}
+.ej>.row.between:first-child>div:first-child{visibility:hidden}
 </style>
 </head>
 <body>
@@ -146,7 +149,7 @@ label.f input:not([type=checkbox]),label.f select,label.f textarea{display:block
    A-Grade Books - bare-bones finances for A-Grade Gutters
    Data: Supabase (or "demo mode" in this browser only).
    ========================================================= */
-const TABLES=['clients','price_items','documents','accounts','vendors','bills','payments','transactions','rules','time_entries','owner_pay','contributions','jobs','photos','requests','vendor_docs'];
+const TABLES=['addresses','templates','clients','price_items','documents','accounts','vendors','bills','payments','transactions','rules','time_entries','owner_pay','contributions','jobs','photos','requests','vendor_docs'];
 const OWNERS=['Tim','Jacob'];
 const INCOME_CATS=['Gutter Income','Other Income'];
 const EXPENSE_CATS=['Materials','Subcontractors','Fuel','Vehicle & Truck','Tools & Equipment','Insurance','Marketing & Ads','Software & Subscriptions','Phone & Internet','Office & Supplies','Licenses & Permits','Bank & Card Fees','Meals','Professional Fees','Affiliate Referral Fees','Other Expense'];
@@ -201,6 +204,7 @@ async function loadAll(){
     SET={...DEFAULT_SET,...(d.settings||{})};
     saveDemo();
   }
+  await syncAddresses();
 }
 function demoSeed(){
   const mk=o=>({id:uid(),created_at:new Date().toISOString(),archived:false,...o});
@@ -295,30 +299,31 @@ function ownerStats(o){
 function pie(){const st=OWNERS.map(o=>({o,...ownerStats(o)}));const tot=sum(st,s=>s.slices);st.forEach(s=>s.pct=tot?s.slices/tot:1/OWNERS.length);return st}
 
 /* ---------- shell & routing ---------- */
-const SECTIONS=[['home','Home',[]],
- ['sales','Sales',[['leads','Leads'],['clients','Clients']]],
- ['ops','Operations',[['jobs','Jobs'],['estimates','Estimates'],['subs','Subcontractors'],['photos','Photos']]],
- ['finance','Finance',[['invoices','Invoices'],['bills','Bills'],['money','Bank & Card'],['owners','Owners'],['reports','Reports']]]];
+const SECTIONS=[['calls','Calls',[['leads','Leads']]],
+ ['jobs','Jobs',[['addresses','Addresses'],['jobs','Calendar'],['estimates','Estimates'],['subs','Subcontractors'],['templates','Templates'],['photos','Photos']]],
+ ['books','Books',[['invoices','Invoices'],['bills','Bills'],['money','Bank & Card'],['owners','Owners'],['reports','Reports']]]];
 const tabHref=k=>k==='leads'?'crm/':'#'+k;
-const secOf=a=>SECTIONS.find(([,,t])=>t.some(([k])=>k===a))||(a==='home'?SECTIONS[0]:null);
-const ICONS={home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',sales:'<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',ops:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',finance:'<path d="M12 3v18M17 7H9.5a3 3 0 0 0 0 6h5a3 3 0 0 1 0 6H6"/>'};
+const secOf=a=>SECTIONS.find(([,,t])=>t.some(([k])=>k===a))||null;
+const ICONS={calls:'<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/>',jobs:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',books:'<path d="M12 3v18M17 7H9.5a3 3 0 0 0 0 6h5a3 3 0 0 1 0 6H6"/>',home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',sales:'<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',ops:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',finance:'<path d="M12 3v18M17 7H9.5a3 3 0 0 0 0 6h5a3 3 0 0 1 0 6H6"/>'};
 function shell(active,body){
   const sec=secOf(active);
   $('#root').innerHTML=`${MODE==='demo'?'<div class="banner">Demo mode: data is saved in this browser only. Connect Supabase in Settings.</div>':''}
   <header class="top"><a class="brand" href="#home"><div class="badge">A</div><div class="wm">A-GRADE<span>GUTTERS</span></div></a>
-  <nav class="sec">${SECTIONS.map(([k,l,t])=>`<a href="${t.length?tabHref(t[0][0]):'#home'}" class="${sec&&sec[0]===k?'on':''}"><svg viewBox="0 0 24 24">${ICONS[k]}</svg><span>${l}</span></a>`).join('')}</nav>
+  <nav class="sec">${SECTIONS.map(([k,l,t])=>`<a href="${t.length?tabHref(t[0][0]):'#addresses'}" class="${sec&&sec[0]===k?'on':''}"><svg viewBox="0 0 24 24">${ICONS[k]}</svg><span>${l}</span></a>`).join('')}</nav>
   <div class="mode">${MODE==='supabase'?'<b>'+esc(USER?.email||'')+'</b>':'<b>Demo</b>'}</div>
   <a class="gear ${active==='settings'?'on':''}" href="#settings" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a></header>
   ${sec&&sec[2].length?`<nav class="sub">${sec[2].map(([k,l])=>`<a href="${tabHref(k)}" class="${k===active?'on':''}">${l}</a>`).join('')}</nav>`:''}
   <main>${body}</main>`;
 }
+let LAST_HASH='';
 function route(){
   if(!MODE)return;
+  const same=location.hash===LAST_HASH;LAST_HASH=location.hash;
   const parts=(location.hash.slice(1)||'home').split('/');
   const p=parts[0];
-  const pages={home:pageHomeBlank,subs:()=>pageBills('subs'),estimates:()=>pageDocs('estimate'),invoices:()=>pageDocs('invoice'),clients:pageClients,bills:pageBills,money:pageMoney,owners:pageOwners,reports:pageReports,settings:pageSettings,doc:()=>pageDoc(parts[1],parts[2]),jobs:pageJobs,job:()=>pageJob(parts[1]),photos:pagePhotos,followups:pageClients,client:()=>pageClient(parts[1]),draw:()=>pageDraw(parts[1])};
+  const pages={home:pageHomeDash,subs:()=>pageBills('subs'),estimates:()=>pageDocs('estimate'),invoices:()=>pageDocs('invoice'),clients:pageAddresses,addresses:pageAddresses,addr:()=>pageAddr(parts[1]),bills:pageBills,money:pageMoney,owners:pageOwners,reports:pageReports,settings:pageSettings,doc:()=>pageDoc(parts[1],parts[2]),jobs:pageJobs,job:()=>pageJob(parts[1]),photos:pagePhotos,templates:pageTemplates,followups:pageAddresses,client:()=>clientToAddr(parts[1]),draw:()=>pageDraw(parts[1])};
   (pages[p]||pageHome)();
-  window.scrollTo(0,0);
+  if(!same)window.scrollTo(0,0);
 }
 window.addEventListener('hashchange',route);
 
@@ -376,8 +381,8 @@ function pageHome(){
     ${S.requests.filter(r=>r.status==='new').length?`<p><a href="#clients"><b>${S.requests.filter(r=>r.status==='new').length} new booking request${S.requests.filter(r=>r.status==='new').length===1?'':'s'}</b></a></p>`:''}
     ${S.documents.filter(d=>d.kind==='estimate'&&d.status==='approved'&&d.approved_at&&!S.jobs.some(j=>j.document_id===d.id)).map(d=>`<p><a href="#doc/${d.id}">Estimate #${d.number}</a> ${esc(clientName(d.client_id))}: <b>approved online, schedule the job</b></p>`).join('')}
     ${followups().length?`<p><a href="#clients">${followups().length} message${followups().length===1?'':'s'} to send</a> (reminders, follow-ups, reviews)</p>`:''}
-    ${S.jobs.filter(j=>j.status==='submitted').map(j=>`<p><a href="#job/${j.id}">Job ${esc(clientName(j.client_id)||j.address)}</a>: <b>photos in, approve the sub</b></p>`).join('')}
-    ${S.jobs.filter(j=>j.scheduled_date===today()).map(j=>`<p>Today: <a href="#job/${j.id}">${esc(clientName(j.client_id)||j.address)}</a> (${esc(byId('vendors',j.vendor_id)?.name||'no sub')})</p>`).join('')}
+    ${S.jobs.filter(j=>j.status==='submitted').map(j=>`<p><a href="#job/${j.id}">Job ${esc(street(j.address)||clientName(j.client_id))}</a>: <b>photos in, approve the sub</b></p>`).join('')}
+    ${S.jobs.filter(j=>j.scheduled_date===today()).map(j=>`<p>Today: <a href="#job/${j.id}">${esc(street(j.address)||clientName(j.client_id))}</a> (${esc(byId('vendors',j.vendor_id)?.name||'no sub')})</p>`).join('')}
     ${unc?`<p><a href="#money">${unc} bank/card line${unc===1?'':'s'} to categorize</a></p>`:''}
     ${overdue.map(d=>`<p><a href="#doc/${d.id}">Invoice #${d.number}</a> ${esc(clientName(d.client_id))}: <b class="neg">${money(docTotals(d).bal)} overdue</b> since ${fmtDate(d.due_date)}</p>`).join('')}
     ${waiting.map(d=>`<p><a href="#doc/${d.id}">Estimate #${d.number}</a> ${esc(clientName(d.client_id))}: waiting on client (${money(docTotals(d).total)})</p>`).join('')}
@@ -408,8 +413,8 @@ function pageDoc(id,arg){
   if(id==='new-estimate'||id==='new-invoice'){
     const kind=id.slice(4);
     if(!DOC||DOC.id||DOC.kind!==kind||DOC._fresh!==location.hash){
-      const c=arg?byId('clients',arg):null;
-      DOC={kind,number:nextNum(kind),client_id:c?.id||null,job_address:c?.address||'',doc_date:today(),
+      const A=arg?byId('addresses',arg):null,c=A?byId('clients',A.client_id):arg?byId('clients',arg):null;
+      DOC={kind,number:nextNum(kind),client_id:c?.id||null,address_id:A?.id||null,job_address:A?.address||c?.address||'',doc_date:today(),
         due_date:addDays(today(),kind==='invoice'?num(SET.invoice_due_days):num(SET.estimate_valid_days)),
         status:'draft',items:[],discount:0,tax_rate:0,deposit:0,notes:'',_fresh:location.hash};
     }
@@ -421,6 +426,7 @@ function pageDoc(id,arg){
   renderDoc();
 }
 function renderDoc(){
+  if(!CAP&&location.hash.startsWith('#addr/')){route();return}
   const d=DOC,inv=d.kind==='invoice',t=docTotals(d),s=d.id?docStatus(d):'new';
   const pays=d.id?S.payments.filter(p=>p.document_id===d.id):[];
   const statusOpts=inv?['draft','sent','void']:['draft','sent','approved','declined'];
@@ -468,6 +474,10 @@ function renderDoc(){
   </div>
   ${inv&&d.id?`<div class="card"><h3>Payments</h3><table><tr><th>Date</th><th>Method</th><th class="r">Amount</th><th>Bank match</th><th></th></tr>
    ${pays.map(p=>`<tr><td>${fmtDate(p.pay_date)}</td><td>${esc(p.method||'')}</td><td class="r mono">${money(p.amount)}</td><td>${p.transaction_id?'<span class="pill paid">matched</span>':'<span class="muted">not yet</span>'}</td><td><button class="btn sm red" onclick="doArchive('payments','${p.id}','payment')">Archive</button></td></tr>`).join('')||'<tr><td colspan="5" class="muted">No payments yet.</td></tr>'}</table></div>`:''}
+  ${d.id&&!inv?(()=>{const ph=S.photos.filter(p=>p.document_id===d.id);setTimeout(()=>loadPhotoUrls(ph),0);return `<div class="card"><div class="row between"><h3>Before photos</h3>
+   <label class="btn sm y">Add before photos<input type="file" accept="image/*" multiple style="display:none" onchange="docPhotos('${d.id}',this.files);this.value=''"></label></div>
+   <p class="muted">The client sees these on their documents link. After photos from the job show up there once they're paid in full.</p>
+   <div class="row">${ph.map(p=>`<div style="text-align:center"><img data-ph="${p.id}" style="width:130px;height:100px;object-fit:cover;border-radius:6px;background:#EEF1F5;display:block"><button class="btn sm ghost" style="margin-top:4px" onclick="doArchive('photos','${p.id}','photo')">Archive</button></div>`).join('')||'<span class="muted">No before photos yet.</span>'}</div></div>`})():''}
   ${d.id?`<p class="muted">${d.viewed_at?'Client opened the link '+fmtDate(d.viewed_at.slice(0,10))+'.':'Client has not opened the link yet.'}${d.approved_at?` ${d.status==='declined'?'Declined':'Approved'} online${d.approved_name?' by <b>'+esc(d.approved_name)+'</b>':''} on ${fmtDate(d.approved_at.slice(0,10))}.`:''}${d.client_note?` Client note: <i>${esc(d.client_note)}</i>`:''}</p>`:''}
   ${d.estimate_id?`<p class="muted">Made from <a href="#doc/${d.estimate_id}">estimate #${byId('documents',d.estimate_id)?.number||''}</a></p>`:''}
   `);
@@ -494,12 +504,15 @@ function addItem(pid){const p=byId('price_items',pid);if(!p)return;DOC.items.pus
 function newClientForDoc(){clientForm(null,c=>{DOC.client_id=c.id;if(!DOC.job_address)DOC.job_address=c.address||''})}
 async function saveDoc(silent){
   const d=DOC;
+  if(!d.client_id&&d.address_id){const a=av(byId('addresses',d.address_id));
+    if(a.name){try{const c=await ins('clients',{name:a.name,phone:a.phone,email:a.email,address:a.address});await upd('addresses',a.id,{client_id:c.id});d.client_id=c.id}catch(e){toast(e.message,true);return false}}}
   if(!d.client_id){toast('Pick a client first',true);return false}
-  const row={kind:d.kind,number:+d.number,client_id:d.client_id,job_address:d.job_address,doc_date:d.doc_date||null,due_date:d.due_date||null,status:d.status,
+  if(!d.id&&d.kind==='estimate'&&d.address_id&&!num(d.deposit)){const pc=num(flowOf(byId('addresses',d.address_id)).deposit_pct);if(pc)d.deposit=Math.round(docTotals(d).total*pc)/100}
+  const row={kind:d.kind,number:+d.number,client_id:d.client_id,address_id:d.address_id||null,job_address:d.job_address,doc_date:d.doc_date||null,due_date:d.due_date||null,status:d.status,
     items:d.items.map(i=>({desc:i.desc,qty:num(i.qty),unit:i.unit,price:num(i.price)})),discount:num(d.discount),tax_rate:num(d.tax_rate),deposit:num(d.deposit),notes:d.notes,estimate_id:d.estimate_id||null,pay_url:d.pay_url||null};
   try{
     if(d.id){await upd('documents',d.id,row);DOC=JSON.parse(JSON.stringify(byId('documents',d.id)));if(!silent)toast('Saved');renderDoc()}
-    else{const r=await ins('documents',row);DOC=JSON.parse(JSON.stringify(r));if(!silent)toast('Saved');location.hash='doc/'+r.id}
+    else{const r=await ins('documents',row);DOC=JSON.parse(JSON.stringify(r));if(!silent)toast('Saved');if(location.hash.startsWith('#addr/'))route();else location.hash='doc/'+r.id}
     return true;
   }catch(e){toast(e.message,true);return false}
 }
@@ -539,7 +552,7 @@ function docSheet(d){
     <table><tr><th>Description</th><th class="r">Qty</th><th>Unit</th><th class="r">Price</th><th class="r">Amount</th></tr>
      ${(d.items||[]).map(i=>`<tr><td>${esc(i.desc)}</td><td class="r">${num(i.qty)}</td><td>${esc(i.unit||'')}</td><td class="r">${money(i.price)}</td><td class="r">${money(num(i.qty)*num(i.price))}</td></tr>`).join('')}
     </table>
-    ${!inv&&c.drawing&&c.drawing.c?`<div style="margin:16px 0;break-inside:avoid"><div class="lab">Gutter plan</div>${AGBDraw.html(c.drawing)}</div>`:''}
+    ${(()=>{const dr=byId('addresses',d.address_id)?.drawing||c.drawing;return !inv&&dr&&dr.c?`<div style="margin:16px 0;break-inside:avoid"><div class="lab">Gutter plan</div>${AGBDraw.html(dr)}</div>`:''})()}
     <div class="tot">
      <div><span>Subtotal</span><span>${money(t.sub)}</span></div>
      ${t.disc?`<div><span>Discount</span><span>-${money(t.disc)}</span></div>`:''}
@@ -598,7 +611,7 @@ async function textDoc(){
 /* ---------- CLIENTS ---------- */
 function clientForm(c,after){
   formModal(c?'Edit client':'New client',[
-    {k:'name',label:'Name',req:true},{k:'phone',label:'Phone'},{k:'email',label:'Email',type:'email'},
+    {k:'name',label:'Name',req:true},{k:'kind',label:'Type',type:'select',options:[['homeowner','Homeowner'],['builder','Builder']]},{k:'phone',label:'Phone'},{k:'email',label:'Email',type:'email'},
     {k:'address',label:'Address',type:'textarea'},{k:'notes',label:'Notes',type:'textarea'}],c,
     async v=>{const r=c?await upd('clients',c.id,v):await ins('clients',v);after&&after(r)},
     c?`<button type="button" class="btn red" onclick="doArchive('clients','${c.id}','client')">Archive</button>`:'');
@@ -611,85 +624,276 @@ const meName=()=>{const e=(USER?.email||'').toLowerCase();return e.startsWith('t
 const estConfirmMsg=c=>`Hi ${firstName(c)}, it's ${meName()?meName()+' with ':''}A-Grade Gutters. You're all set for your free estimate on ${fmtWhen(c.est_at)} at ${c.address||'your home'}. We'll text you when we're on the way. Need a different time? Just reply here.`;
 const estRemindMsg=c=>`Hi ${firstName(c)}, reminder from A-Grade Gutters: we'll see you tomorrow, ${fmtWhen(c.est_at)}, at ${c.address||'your home'} for your free estimate. Need a different time? Just reply here.`;
 const clientReqs=c=>S.requests.filter(r=>r.client_id===c.id).sort((a,b)=>(b.created_at||'').localeCompare(a.created_at||''));
-function clientStage(c){
-  const docs=S.documents.filter(d=>d.client_id===c.id),jobs=S.jobs.filter(j=>j.client_id===c.id&&j.status!=='canceled');
-  if(jobs.some(j=>['approved','paid'].includes(jobStatus(j))))return ['Customer','#2f8f4e','#fff'];
-  if(jobs.length)return ['Install scheduled','#10243E','#fff'];
-  if(docs.some(d=>d.kind==='estimate'&&d.status==='approved'))return ['Approved: schedule install','#FFC629','#10243E'];
-  if(docs.some(d=>d.kind==='estimate'&&d.status==='sent'))return ['Estimate sent','#EEF1F5','#10243E'];
-  if(c.est_at&&estDay(c)>=today())return ['Appointment set','#10243E','#fff'];
-  if(c.est_at)return ['Visited: make estimate','#FFC629','#10243E'];
-  if(clientReqs(c).some(r=>r.status==='new'))return ['New lead','#C4261D','#fff'];
-  return ['Lead','#EEF1F5','#10243E'];
+/* ---------- ADDRESSES: every job lives at an address. The client and the sub meet there. ---------- */
+const SUFFIX={drive:'dr',street:'st',avenue:'ave',road:'rd',lane:'ln',court:'ct',boulevard:'blvd',circle:'cir',place:'pl',terrace:'ter',parkway:'pkwy',highway:'hwy',north:'n',south:'s',east:'e',west:'w'};
+const addrKey=t=>String(t||'').toLowerCase().split(',')[0].replace(/[.#]/g,' ').split(/\s+/).filter(Boolean).map(w=>SUFFIX[w]||w).join('');
+const findAddr=t=>{const k=addrKey(t);return k?S.addresses.find(a=>addrKey(a.address)===k):null};
+async function ensureAddr(text,clientId){
+  if(!String(text||'').trim())return null;
+  let a=findAddr(text);
+  if(!a)a=await ins('addresses',{address:String(text).trim(),client_id:clientId||null});
+  else if(clientId&&!a.client_id)a=await upd('addresses',a.id,{client_id:clientId});
+  return a;
 }
-const stagePill=c=>{const [l,bg,fg]=clientStage(c);return `<span class="pill" style="background:${bg};color:${fg};border-color:${bg}">${l}</span>`};
-function pageClients(){
+/* every lead, client, estimate and job gets an address record; runs each time the app loads */
+async function syncAddresses(){
+  if(!S.addresses)return;
+  for(const c of S.clients){if(!c.address)continue;
+    let a=findAddr(c.address);
+    if(!a){a=await ins('addresses',{address:c.address.trim(),client_id:c.id,drawing:c.drawing||null,est_at:c.est_at||null,est_note:c.est_note||null,est_confirmed_at:c.est_confirmed_at||null,est_reminded_at:c.est_reminded_at||null})}
+    else if(!a.client_id)await upd('addresses',a.id,{client_id:c.id})}
+  for(const r of S.requests){if(r.address_id||!r.address)continue;const a=await ensureAddr(r.address,r.client_id);if(a)await upd('requests',r.id,{address_id:a.id})}
+  for(const d of S.documents){if(d.address_id)continue;const c=byId('clients',d.client_id);const a=await ensureAddr(d.job_address||c?.address,d.client_id);if(a)await upd('documents',d.id,{address_id:a.id})}
+  for(const j of S.jobs){if(j.address_id)continue;const c=byId('clients',j.client_id);const a=await ensureAddr(j.address||c?.address,j.client_id);if(a)await upd('jobs',j.id,{address_id:a.id})}
+}
+const addrReqs=a=>S.requests.filter(r=>r.address_id===a.id).sort((x,y)=>(y.created_at||'').localeCompare(x.created_at||''));
+/* the address as a contact: the client's name and phone, or the lead's until they're a client */
+function av(a){const c=byId('clients',a.client_id),r=addrReqs(a)[0]||{};
+  return {...a,client:c,name:c?.name||r.name||'',phone:c?.phone||r.phone||'',email:c?.email||r.email||''}}
+const docsOf=a=>S.documents.filter(d=>d.address_id===a.id).sort((x,y)=>(y.doc_date||'').localeCompare(x.doc_date||''));
+const jobsOf=a=>S.jobs.filter(j=>j.address_id===a.id&&j.status!=='canceled').sort((x,y)=>(y.scheduled_date||'').localeCompare(x.scheduled_date||''));
+const STAGES=['Lead','Appointment','Estimate','Signed','Scheduled','Installed','Inspected','Paid'];
+function addrStep(a){
+  const docs=docsOf(a),jobs=jobsOf(a),est=docs.find(d=>d.kind==='estimate'&&d.status==='approved');
+  const total=est?docTotals(est).total:0,paid=sum(S.payments.filter(p=>docs.some(d=>d.id===p.document_id)),p=>p.amount);
+  if(est&&total>0&&paid>=total-0.005)return 7;
+  if(jobs.some(j=>j.inspection&&j.inspection.passed_at))return 6;
+  if(jobs.some(j=>['submitted','approved','paid'].includes(jobStatus(j))))return 5;
+  if(jobs.length)return 4;
+  if(est)return 3;
+  if(docs.some(d=>d.kind==='estimate'))return 2;
+  if(a.est_at)return 1;
+  return 0;
+}
+const STAGE_COLOR=['#C4261D','#10243E','#EEF1F5','#FFC629','#10243E','#5B6B80','#FFC629','#2f8f4e'];
+/* each address follows a list of steps; homeowners get all 8, builders skip the visit and the deposit. Editable per address or per client. */
+const FLOW_PRESETS={homeowner:{stages:[0,1,2,3,4,5,6,7],deposit_pct:50},builder:{stages:[0,2,3,4,5,6,7],deposit_pct:0}};
+function flowOf(a){const c=byId('clients',a.client_id);return a.flow||c?.flow||FLOW_PRESETS[c?.kind==='builder'?'builder':'homeowner']}
+function curStep(a){const k=addrStep(a),st=flowOf(a).stages;return st.includes(k)?k:(st.find(i=>i>k)??7)}
+/* a paid job closes on its own 7 days after the final payment (the review reminders are done by then). Close now and Reopen override it. */
+function paidOn(a){const docs=docsOf(a),est=docs.find(d=>d.kind==='estimate'&&d.status==='approved');if(!est)return null;
+  const tot=docTotals(est).total,ps=S.payments.filter(p=>docs.some(d=>d.id===p.document_id)).sort((x,y)=>(x.pay_date||'').localeCompare(y.pay_date||''));
+  let run=0;for(const p of ps){run+=num(p.amount);if(tot>0&&run>=tot-0.005)return p.pay_date}return null}
+function doneOn(a){if(a.reopened_at)return null;if(a.closed_at)return a.closed_at.slice(0,10);const d=paidOn(a);return d&&addDays(d,7)<=today()?addDays(d,7):null}
+const stagePill=a=>{if(doneOn(a))return '<span class="pill" style="background:#5B6B80;color:#fff;border-color:#5B6B80">Done</span>';const k=curStep(a),bg=STAGE_COLOR[k],fg=['#EEF1F5','#FFC629'].includes(bg)?'#10243E':'#fff';return `<span class="pill" style="background:${bg};color:${fg};border-color:${bg}">${STAGES[k]}</span>`};
+const street=t=>String(t||'').split(',')[0];
+function clientToAddr(id){const a=S.addresses.find(x=>x.client_id===id);location.hash=a?'addr/'+a.id:'addresses'}
+function addrForm(){
+  formModal('New address',[{k:'address',label:'Address',req:true},{k:'name',label:'Client or builder name',req:true},{k:'kind',label:'Type',type:'select',options:[['homeowner','Homeowner'],['builder','Builder']]},{k:'phone',label:'Phone'},{k:'email',label:'Email',type:'email'}],null,
+    async v=>{const digits=String(v.phone||'').replace(/\D/g,'');
+      let c=digits?S.clients.find(x=>String(x.phone||'').replace(/\D/g,'')===digits):null;
+      if(!c)c=S.clients.find(x=>x.name.toLowerCase()===v.name.trim().toLowerCase());
+      if(!c)c=await ins('clients',{name:v.name.trim(),kind:v.kind||'homeowner',phone:v.phone,email:v.email,address:v.address});
+      if(findAddr(v.address))throw new Error('That address is already in the list');
+      const a=await ins('addresses',{address:v.address.trim(),client_id:c.id});setTimeout(()=>location.hash='addr/'+a.id,50)});
+}
+function pageAddresses(){
   const q=(FILT.cq||'').toLowerCase();
-  const list=S.clients.filter(c=>!q||(c.name+' '+(c.phone||'')+' '+(c.address||'')).toLowerCase().includes(q));
-  const rank=c=>({'New lead':0,'Appointment set':1,'Visited: make estimate':2,'Approved: schedule install':3})[clientStage(c)[0]]??9;
-  list.sort((a,b)=>rank(a)-rank(b)||(rank(a)===1?(a.est_at||'').localeCompare(b.est_at||''):a.name.localeCompare(b.name)));
+  const fs=FILT.astage??null,show=FILT.adone||'active';
+  const list=S.addresses.map(av).filter(a=>(show==='all'||(show==='done')===!!doneOn(a))&&(fs===null||curStep(a)===fs)&&(!q||(a.address+' '+a.name+' '+a.phone).toLowerCase().includes(q)));
+  const rank=a=>{const k=curStep(a);return k===7?9:k};
+  list.sort((x,y)=>rank(x)-rank(y)||(x.est_at||'').localeCompare(y.est_at||'')||x.address.localeCompare(y.address));
   const fu=followups();
-  const approved=S.documents.filter(d=>d.kind==='estimate'&&d.status==='approved'&&!S.jobs.some(j=>j.document_id===d.id));
-  shell('clients',`<div class="row between"><h1>Clients</h1><div class="row"><input placeholder="Search" value="${esc(FILT.cq||'')}" onchange="FILT.cq=this.value;route()"><button class="btn ghost" onclick="copyText(bookLink())">Copy quote form link</button><button class="btn y" onclick="clientForm()">+ New client</button></div></div>
-  ${fu.length?`<div class="card" style="border-color:var(--yellow)"><h3>Messages to send</h3><p class="muted">Tap Text: your texting app opens with the message written. It's marked done when you tap. Skip marks it done without sending.</p>
+  shell('addresses',`<div class="row between"><h1>Addresses</h1><div class="row"><input placeholder="Search address, name or phone" value="${esc(FILT.cq||'')}" onchange="FILT.cq=this.value;route()"><button class="btn ghost" onclick="copyText(bookLink())">Copy quote form link</button><button class="btn y" onclick="addrForm()">+ New address</button></div></div>
+  <div class="row" style="gap:6px;margin:0 0 8px">${[['active','Active'],['done','Done'],['all','All']].map(([k,l])=>`<button class="btn sm ${(FILT.adone||'active')===k?'y':'ghost'}" onclick="FILT.adone='${k}';route()">${l}</button>`).join('')}</div>
+  <p class="muted">Every job lives at an address. A new lead from the website or a text adds its address here.${FILT.astage!=null?` Showing <b>${STAGES[FILT.astage]}</b> only · <a href="#" onclick="FILT.astage=null;route();return false">show all</a>`:''}</p>
+  ${fu.length?`<div class="card" style="border-color:var(--yellow)"><h3>Messages to send</h3><p class="muted">Tap Text: your texting app opens with the message written. Skip marks it done without sending.</p>
    ${fu.map((f,i)=>`<p><b>${f.kind}</b>: <a href="${f.href}">${f.what}</a> <button class="btn sm y" onclick="sendFU(${i},'text')" ${f.c.phone?'':'disabled'}>Text</button> <button class="btn sm ghost" onclick="sendFU(${i},'skip')">Skip</button></p>`).join('')}</div>`:''}
-  ${approved.length?`<div class="card" style="border-color:var(--green)"><h3>Approved estimates to schedule</h3>${approved.map(d=>`<p><a href="#client/${d.client_id}">${esc(clientName(d.client_id))}</a>: <a href="#doc/${d.id}">estimate #${d.number}</a> ${money(docTotals(d).total)} <button class="btn sm y" onclick="newJob(null,'${d.id}')">Schedule job</button></p>`).join('')}</div>`:''}
-  <div class="card scroll"><table><tr><th>Name</th><th>Stage</th><th>Appointment</th><th>Phone</th><th>Address</th><th class="r">Owes</th><th></th></tr>
-  ${list.map(c=>{const owes=sum(S.documents.filter(d=>d.kind==='invoice'&&d.client_id===c.id&&['sent','partial','overdue'].includes(docStatus(d))),d=>docTotals(d).bal);
-   return `<tr><td class="click" onclick="location.hash='client/${c.id}'"><b>${esc(c.name)}</b></td><td>${stagePill(c)}</td><td>${c.est_at&&estDay(c)>=today()?esc(fmtWhen(c.est_at)):''}</td><td>${c.phone?`<a href="tel:${esc(c.phone)}">${esc(c.phone)}</a>`:''}</td><td>${esc(c.address||'')}</td><td class="r mono">${owes?money(owes):''}</td>
-   <td class="r"><a class="btn sm ghost" href="#client/${c.id}">Open</a></td></tr>`}).join('')||'<tr><td colspan="7" class="muted">No clients yet.</td></tr>'}
+  <div class="card scroll"><table><tr><th>Address</th><th>Stage</th><th>Client</th><th>Phone</th><th>Next date</th><th>Sub</th></tr>
+  ${list.map(a=>{const j=jobsOf(a)[0],v=j&&byId('vendors',j.vendor_id),next=a.est_at&&estDay(a)>=today()?'Estimate '+fmtWhen(a.est_at):j&&j.scheduled_date>=today()?'Install '+fmtDate(j.scheduled_date):'';
+   return `<tr class="click" onclick="location.hash='addr/${a.id}'"><td><b>${esc(street(a.address))}</b><br><span class="muted">${esc(a.address.split(',').slice(1).join(',').trim())}</span></td><td>${stagePill(a)}</td><td>${esc(a.name)}</td><td>${a.phone?`<a href="tel:${esc(a.phone)}" onclick="event.stopPropagation()">${esc(a.phone)}</a>`:''}</td><td>${esc(next)}</td><td>${esc(v?.name||'')}</td></tr>`}).join('')||'<tr><td colspan="6" class="muted">No addresses yet.</td></tr>'}
   </table></div>`);
 }
-function pageClient(id){
-  const c=byId('clients',id);if(!c){location.hash='clients';return}
-  const docs=S.documents.filter(d=>d.client_id===id).sort((a,b)=>(b.doc_date||'').localeCompare(a.doc_date||''));
-  const jobs=S.jobs.filter(j=>j.client_id===id).sort((a,b)=>(b.scheduled_date||'').localeCompare(a.scheduled_date||''));
-  const reqs=clientReqs(c),fu=followups().map((f,i)=>({...f,i})).filter(f=>f.c&&f.c.id===id);
-  const upcoming=c.est_at&&estDay(c)>=today();
-  shell('clients',`<p><a href="#clients">‹ All clients</a></p>
-  <div class="row between"><div><h1 style="margin-bottom:6px">${esc(c.name)}</h1>${stagePill(c)}</div>
-   <div class="row"><button class="btn y" onclick="estAppt('${id}')">Estimate appointment</button><a class="btn ghost" href="#doc/new-estimate/${id}">+ Estimate</a><button class="btn ghost" onclick="newJob(null,null,'${id}')">+ Job</button><button class="btn ghost" onclick="clientForm(byId('clients','${id}'))">Edit</button></div></div>
-  <div class="card"><p>${c.phone?`<a href="tel:${esc(c.phone)}">${esc(c.phone)}</a> · <a href="${smsHref(c.phone,'')}">Text</a>`:'<span class="muted">No phone yet</span>'}${c.email?' · '+esc(c.email):''}</p>
-   <p>${c.address?`<a target="_blank" href="https://maps.google.com/?q=${encodeURIComponent(c.address)}">${esc(c.address)}</a>`:'<span class="muted">No address yet</span>'}</p>
-   ${c.notes?`<p class="muted">${esc(c.notes)}</p>`:''}</div>
-  ${c.est_at?`<div class="card" style="border-color:${upcoming?'var(--yellow)':'var(--line)'}"><h3>Estimate appointment</h3>
-    <p><b>${esc(fmtWhen(c.est_at))}</b>${c.est_note?' · '+esc(c.est_note):''}</p>
-    ${upcoming?`<p class="muted">${c.est_confirmed_at?'Confirmation texted '+fmtDate(c.est_confirmed_at.slice(0,10)):'<b class="neg">Confirmation not sent yet</b>'}${c.est_reminded_at?' · Reminder texted':''}</p>
-    <div class="row"><button class="btn y sm" onclick="estText('${id}','confirm')" ${c.phone?'':'disabled'}>Text confirmation</button><button class="btn ghost sm" onclick="estText('${id}','remind')" ${c.phone?'':'disabled'}>Text reminder</button><button class="btn ghost sm" onclick="estAppt('${id}')">Change</button></div>
-    <p class="muted" style="max-width:680px;margin-top:10px">Confirmation text: "${esc(estConfirmMsg(c))}"</p>`:`<p class="muted">Visit done. Next: <a href="#doc/new-estimate/${id}">make the estimate</a>.</p>`}</div>`:''}
-  ${fu.length?`<div class="card"><h3>Messages to send</h3>${fu.map(f=>`<p><b>${f.kind}</b>: ${f.what} <button class="btn sm y" onclick="sendFU(${f.i},'text')" ${c.phone?'':'disabled'}>Text</button> <button class="btn sm ghost" onclick="sendFU(${f.i},'skip')">Skip</button></p>`).join('')}</div>`:''}
-  <div class="two"><div class="card"><h3>Estimates and invoices</h3>${docs.map(d=>`<p><a href="#doc/${d.id}">${d.kind==='estimate'?'Estimate':'Invoice'} #${d.number}</a> · ${fmtDate(d.doc_date)} · ${money(docTotals(d).total)} · ${esc(docStatus(d))}</p>`).join('')||'<p class="muted">None yet.</p>'}</div>
-  <div class="card"><h3>Jobs</h3>${jobs.map(j=>`<p><a href="#job/${j.id}">${fmtDate(j.scheduled_date)||'Not scheduled'}</a> · ${esc(JOB_STATUS[jobStatus(j)]||'')} · ${esc(byId('vendors',j.vendor_id)?.name||'no sub yet')}</p>`).join('')||'<p class="muted">None yet.</p>'}</div></div>
-  <div class="card"><div class="row between"><h3 style="margin:0">Gutter drawing</h3><a class="btn ${c.drawing?'ghost':'y'} sm" href="#draw/${id}">${c.drawing?'Edit drawing':'Draw gutters'}</a></div>
-   ${c.drawing&&c.drawing.c?`<div style="margin-top:10px">${AGBDraw.html(c.drawing)}</div>`:'<p class="muted">Draw the gutters and downspouts on the aerial photo. It shows on the estimate.</p>'}</div>
-  ${reqs.length?`<div class="card"><h3>Where they came from</h3>${reqs.map(r=>`<p>${fmtDate((r.created_at||'').slice(0,10))} · ${esc(r.source||'')} · <span class="muted">${esc(r.message||'')}</span></p>`).join('')}</div>`:''}`);
+/* capture what a page would draw, to show it inside the address page */
+let CAP=false;
+function capture(fn){const real=shell;let out='';CAP=true;shell=(a,b)=>{out=b};try{fn()}finally{shell=real;CAP=false}return out}
+function addrView(id,k){FILT.ast={id,k,at:curStep(byId('addresses',id))};route()}
+const fld=(id,label,val,type='text')=>`<label class="f">${label}<input id="${id}" type="${type}" value="${esc(val||'')}"></label>`;
+function pageAddr(id){
+  const a0=byId('addresses',id);if(!a0){location.hash='addresses';return}
+  const a=av(a0),c=a.client,docs=docsOf(a),jobs=jobsOf(a),reqs=addrReqs(a),k=curStep(a0),fl=flowOf(a0),inc=i=>fl.stages.includes(i);
+  const ests=docs.filter(d=>d.kind==='estimate'),est=ests.find(d=>d.status==='approved')||ests[0],job=jobs[0];
+  const pick=FILT.ast&&FILT.ast.id===id&&FILT.ast.at===k?FILT.ast.k:k;
+  const fu=followups().map((f,i)=>({...f,i})).filter(f=>f.aid===id);
+  const upcoming=a.est_at&&estDay(a)>=today();
+  const pays=est?S.payments.filter(p=>docs.some(d=>d.id===p.document_id)).sort((x,y)=>(x.pay_date||'').localeCompare(y.pay_date||'')):[];
+  const tot=est?docTotals(est).total:0,paid=sum(pays,p=>p.amount);
+  const drawCard=`<div class="card"><div class="row between"><h3 style="margin:0">Gutter drawing</h3><a class="btn ${a.drawing?'ghost':'y'} sm" href="#draw/${id}">${a.drawing?'Edit drawing':'Draw gutters'}</a></div>
+   ${a.drawing&&a.drawing.c?`<div style="margin-top:10px;max-width:520px">${AGBDraw.html(a.drawing)}</div>`:'<p class="muted">Draw the gutters and downspouts on the aerial photo or a plan PDF. It shows on the estimate.</p>'}</div>`;
+  const payCard=est?`<div class="card"><div class="row between"><h3 style="margin:0">Payments on estimate #${est.number}</h3><button class="btn sm y" onclick="addrPay('${est.id}')">Record payment</button></div>
+   <p>Total ${money(tot)} · Deposit ${money(num(est.deposit))} · Paid ${money(paid)} · <b>${paid>=tot-0.005&&tot>0?'Paid in full':'Balance '+money(tot-paid)}</b></p>
+   ${pays.map(p=>`<p class="muted">${fmtDate(p.pay_date)} · ${money(p.amount)}${p.method?' · '+esc(p.method):''}${p.notes?' · '+esc(p.notes):''}</p>`).join('')||'<p class="muted">No payments yet.</p>'}
+   <p><a href="#" onclick="copyText(docLink(byId('documents','${est.id}')));return false">Copy the client's documents link</a> · <a target="_blank" href="${docLink(est)}">open it</a></p></div>`:'<div class="card"><p class="muted">No estimate yet.</p></div>';
+  const jobHtml=job?capture(()=>pageJob(job.id)):'',jp=jobHtml.split(/<!--INSP-->|<!--PHOTOS-->/);
+  const noJob=`<div class="card"><h3>Schedule the install</h3><p class="muted">Makes the job from the signed estimate. Pick the date and sub next.</p><button class="btn y" onclick="newJob(null,'${est?est.id:''}',null,'${id}')">Make the job</button></div>`;
+  const apptForm=`<div class="card" style="border-color:var(--yellow)"><h3>${a.est_at?'Change the estimate appointment':'Set the estimate appointment'}</h3>
+   <form onsubmit="return estSave(event,'${id}')"><div class="row">
+    <label class="f">Date<input type="date" id="ea_d" value="${a.est_at?new Date(a.est_at).toLocaleDateString('en-CA'):''}" required></label>
+    <label class="f">Time<input type="time" id="ea_t" step="900" value="${a.est_at?new Date(a.est_at).toTimeString().slice(0,5):'10:00'}" required></label>
+    <label class="f" style="flex:1;min-width:220px">Note (gate code, dog, which side)<input id="ea_n" value="${esc(a.est_note||'')}"></label></div>
+    <div class="row"><button class="btn y">Save appointment</button>${a.est_at?`<button type="button" class="btn ghost" onclick="estCancel('${id}')">Cancel appointment</button>`:''}</div></form></div>`;
+  const views=[
+    /* 0 Lead */ ()=>`<div class="card"><h3>Contact</h3><div class="two">${fld('ac_name','Name',a.name)}${fld('ac_phone','Phone',a.phone,'tel')}${fld('ac_email','Email',a.email,'email')}${fld('ac_addr','Address',a.address)}</div>
+      <label class="f">Notes<textarea id="ac_notes">${esc(c?.notes||'')}</textarea></label><button class="btn" onclick="addrSaveContact('${id}')">Save contact</button></div>
+      ${reqs.length?`<div class="card"><h3>Where they came from</h3>${reqs.map(r=>`<p>${fmtDate((r.created_at||'').slice(0,10))} · ${esc(r.source||'')}${r.service?' · '+esc(r.service):''} · <span class="muted">${esc(r.message||'')}</span></p>`).join('')}</div>`:''}
+      ${inc(1)?apptForm:`<div class="card"><p>No estimate visit for this job. Next: <button class="btn y sm" onclick="addrView('${id}',2)">Make the estimate</button></p></div>`}`,
+    /* 1 Appointment */ ()=>`${a.est_at?`<div class="card" style="border-color:${upcoming?'var(--yellow)':'var(--line)'}"><h3>Estimate appointment</h3><p><b>${esc(fmtWhen(a.est_at))}</b>${a.est_note?' · '+esc(a.est_note):''}</p>
+      <p class="muted">${a.est_confirmed_at?'Confirmation texted '+fmtDate(a.est_confirmed_at.slice(0,10)):'<b class="neg">Confirmation not sent yet</b>'}${a.est_reminded_at?' · Reminder texted':''}</p>
+      <div class="row"><button class="btn y sm" onclick="estText('${id}','confirm')" ${a.phone?'':'disabled'}>Text confirmation</button><button class="btn ghost sm" onclick="estText('${id}','remind')" ${a.phone?'':'disabled'}>Text reminder</button></div>
+      <p class="muted" style="max-width:680px;margin-top:10px">Confirmation text: "${esc(estConfirmMsg(a))}"</p></div>`:''}${apptForm}${drawCard}`,
+    /* 2 Estimate */ ()=>`${tplBar(a)}${drawCard}<div class="embed">${capture(()=>est?pageDoc(est.id):pageDoc('new-estimate',id))}</div>`,
+    /* 3 Signed */ ()=>`${est?`<div class="card"><h3>Estimate #${est.number}: ${esc(docStatus(est))}</h3><p class="muted">${est.approved_at?`Signed online${est.approved_name?' by '+esc(est.approved_name):''} on ${fmtDate(est.approved_at.slice(0,10))}.`:est.status==='approved'?'Marked approved.':'Not signed yet. Text the estimate from the Estimate step.'}</p></div>`:''}
+      ${payCard}${job?'':noJob}`,
+    /* 4 Scheduled */ ()=>job?`<div class="embed ej">${jp[0]}</div>`:noJob,
+    /* 5 Installed */ ()=>job?`<div class="card"><div class="row between"><h3 style="margin:0">Install: ${esc(JOB_STATUS[jobStatus(job)]||'')}</h3><div class="row">${['submitted','rejected','accepted','scheduled'].includes(job.status)?`<button class="btn y" onclick="approveJob('${job.id}')">Approve for payment</button>`:''}${job.status==='submitted'?`<button class="btn red" onclick="rejectJob('${job.id}')">Send back</button>`:''}</div></div>
+      <p class="muted">${esc(byId('vendors',job.vendor_id)?.name||'No sub yet')} · ${fmtDate(job.scheduled_date)||'no date'} · sub price ${money(num(job.sub_price))}</p></div><div class="embed">${jp[2]||''}</div>`:noJob,
+    /* 6 Inspected */ ()=>job?`<div class="embed">${jp[1]||''}</div>`:noJob,
+    /* 7 Paid */ ()=>`${payCard}<div class="card"><h3>Reviews and referrals</h3><p class="muted">The review ask and the $100 referral text go out once the job is paid in full, then reminders on day 3 and day 7, then 6 months and 1 year.</p>
+      ${job&&job.review_requested_at?`<p>Review asked ${fmtDate(job.review_requested_at.slice(0,10))}.</p>`:''}</div>
+      ${doneOn(a0)?'':`<div class="card"><h3>Close the job</h3><p class="muted">${paidOn(a0)?`Closes by itself on ${fmtDate(addDays(paidOn(a0),7))}, 7 days after the final payment.`:'Closes by itself 7 days after it is paid in full.'}</p><button class="btn ghost" onclick="addrClose('${id}',true)">Close now</button></div>`}`
+  ];
+  shell('addresses',`<p><a href="#addresses">‹ All addresses</a></p>
+  <div class="row between"><div><h1 style="margin-bottom:4px">${esc(street(a.address))}</h1><p class="muted" style="margin:0 0 6px">${esc(a.address)} · <a target="_blank" href="https://maps.google.com/?q=${encodeURIComponent(a.address)}">map</a></p>${stagePill(a)}</div>
+   <div style="text-align:right"><b>${esc(a.name||'No name yet')}</b>${c?'':' <span class="muted">(lead)</span>'}<br>${a.phone?`<a href="tel:${esc(a.phone)}">${esc(a.phone)}</a> · <a href="${smsHref(a.phone,'')}">Text</a>`:'<span class="muted">No phone</span>'}
+    <br><span class="muted">Sub: ${esc(job&&byId('vendors',job.vendor_id)?.name||'none yet')}</span>
+    ${c&&S.addresses.filter(x=>x.client_id===c.id).length>1?`<br><span class="muted">Also: ${S.addresses.filter(x=>x.client_id===c.id&&x.id!==id).map(x=>`<a href="#addr/${x.id}">${esc(street(x.address))}</a>`).join(', ')}</span>`:''}</div></div>
+  <div class="card" style="padding:12px"><div class="row" style="gap:4px;flex-wrap:nowrap;overflow-x:auto">${STAGES.map((s,i)=>!inc(i)?'':`<button onclick="addrView('${id}',${i})" style="flex:1;min-width:84px;cursor:pointer;text-align:center;padding:9px 4px;border-radius:5px;font:700 13px Barlow,sans-serif;border:2px solid ${i===pick?'#10243E':'transparent'};background:${i<k?'#10243E':i===k?'#FFC629':'#EEF1F5'};color:${i<k?'#fff':'#10243E'}">${i<k?'✓ ':''}${s}</button>`).join('')}</div>
+   ${pick!==k?`<p class="muted" style="margin:10px 0 0">Looking at <b>${STAGES[pick]}</b>. The job is at <b>${STAGES[k]}</b>. <a href="#" onclick="addrView('${id}',${k});return false">Back to the current step</a></p>`:''}<p class="muted" style="margin:8px 0 0;font-size:13px">${fl===FLOW_PRESETS.builder?'Builder steps':fl===FLOW_PRESETS.homeowner?'Homeowner steps':'Custom steps'} · deposit ${num(fl.deposit_pct)}% · <a href="#" onclick="flowEdit('${id}');return false">Edit steps</a></p></div>
+  ${fu.length?`<div class="card" style="border-color:var(--yellow)"><h3>Messages to send</h3>${fu.map(f=>`<p><b>${f.kind}</b>: ${f.what} <button class="btn sm y" onclick="sendFU(${f.i},'text')" ${a.phone?'':'disabled'}>Text</button> <button class="btn sm ghost" onclick="sendFU(${f.i},'skip')">Skip</button></p>`).join('')}</div>`:''}
+  ${doneOn(a0)?`<div class="card" style="border-color:#5B6B80"><b>Done</b> since ${fmtDate(doneOn(a0))}. It's off the active list; the 6-month and 1-year texts still go out. <button class="btn sm ghost" onclick="addrClose('${id}',false)">Reopen</button></div>`:''}
+  <h2 style="margin:18px 0 8px">${STAGES[pick]}</h2>
+  ${views[pick]()}`);
+  if(pick===2)docRecalc();
+  const ph=S.photos.filter(p=>(p.document_id&&docs.some(d=>d.id===p.document_id))||(p.job_id&&jobs.some(j=>j.id===p.job_id)));
+  if(ph.length)loadPhotoUrls(ph);
+}
+function flowEdit(id){
+  const a=byId('addresses',id),c=byId('clients',a.client_id),fl=flowOf(a);
+  modal(`<h2>Steps for ${esc(street(a.address))}</h2><p class="muted">Turn steps on or off for this job. Lead and Paid always stay.</p>
+   <div class="row"><button class="btn sm ghost" onclick="flowPreset('homeowner')">Homeowner</button><button class="btn sm ghost" onclick="flowPreset('builder')">Builder</button></div>
+   ${STAGES.map((s,i)=>`<label class="row" style="gap:10px;padding:6px 0;border-bottom:1px solid #EEF1F5"><input type="checkbox" class="fl_s" value="${i}" style="width:20px;height:20px" ${fl.stages.includes(i)?'checked':''} ${i===0||i===7?'disabled':''}> ${s}</label>`).join('')}
+   <label class="f" style="margin-top:12px">Deposit to start (% of the total)<input id="fl_dep" type="number" min="0" max="100" value="${num(fl.deposit_pct)}"></label>
+   ${c?`<label class="row" style="gap:10px"><input type="checkbox" id="fl_def" style="width:20px;height:20px"> Use these steps for every ${esc(c.name)} address</label>`:''}
+   <div class="mact">${a.flow?`<button class="btn ghost" onclick="flowSave('${id}',true)">Reset to ${esc(c?.name||'default')}</button>`:''}<button class="btn ghost" onclick="closeModal()">Cancel</button><button class="btn" onclick="flowSave('${id}')">Save</button></div>`);
+}
+function flowPreset(k){const P=FLOW_PRESETS[k];document.querySelectorAll('.fl_s').forEach(x=>x.checked=P.stages.includes(+x.value));$('#fl_dep').value=P.deposit_pct}
+async function flowSave(id,reset){
+  const a=byId('addresses',id);
+  try{
+    if(reset){await upd('addresses',id,{flow:null})}
+    else{const f={stages:[...document.querySelectorAll('.fl_s')].filter(x=>x.checked||x.disabled).map(x=>+x.value).sort((x,y)=>x-y),deposit_pct:num($('#fl_dep').value)};
+      if($('#fl_def')?.checked){await upd('clients',a.client_id,{flow:f});await upd('addresses',id,{flow:null})}else await upd('addresses',id,{flow:f})}
+    closeModal();toast('Steps saved');route();
+  }catch(e){toast(e.message,true)}
+}
+/* model templates: line items, notes, drawing, scope and sub price saved once, reused on every lot of that model */
+function tplBar(a){
+  const T=[...S.templates].sort((x,y)=>(y.client_id===a.client_id)-(x.client_id===a.client_id)||x.name.localeCompare(y.name));
+  return `<div class="card"><div class="row between"><h3 style="margin:0">Template${a.template_id&&byId('templates',a.template_id)?': '+esc(byId('templates',a.template_id).name):''}</h3>
+   <div class="row"><select id="tpl_pick">${opts(T.map(t=>[t.id,t.name+(t.client_id&&t.client_id!==a.client_id?' ('+esc(clientName(t.client_id))+')':'')]),'',T.length?'Pick a template':'No templates yet')}</select>
+   <button class="btn sm y" onclick="tplApply('${a.id}',$('#tpl_pick').value)" ${T.length?'':'disabled'}>Use it</button><button class="btn sm ghost" onclick="tplSave('${a.id}')">Save this as a template</button></div></div>
+   <p class="muted" style="margin:6px 0 0">For repeat models: fills the line items, notes, drawing, scope and sub price. Change anything after.</p></div>`;
+}
+async function tplApply(aid,tid){
+  const t=byId('templates',tid),a=byId('addresses',aid);if(!t||!DOC){toast('Pick a template',true);return}
+  DOC.items=JSON.parse(JSON.stringify(t.items||[]));if(t.notes)DOC.notes=t.notes;
+  const pc=num(flowOf(a).deposit_pct);DOC.deposit=pc?Math.round(docTotals(DOC).total*pc)/100:0;
+  const patch={template_id:t.id};if(t.drawing&&!a.drawing)patch.drawing=t.drawing;if(t.flow&&!a.flow)patch.flow=t.flow;
+  try{await upd('addresses',aid,patch);toast('Template filled in. Check it, then Save.');route()}catch(e){toast(e.message,true)}
+}
+async function tplSave(aid){
+  const a=byId('addresses',aid),j=jobsOf(a)[0];if(!DOC||!DOC.items.length){toast('Add line items first',true);return}
+  const name=prompt('Template name (for example: Coastal Homes, The Aspen)',a.template_id?byId('templates',a.template_id)?.name:'');if(!name)return;
+  const row={name:name.trim(),client_id:a.client_id||null,items:DOC.items.map(i=>({desc:i.desc,qty:num(i.qty),unit:i.unit,price:num(i.price)})),notes:DOC.notes||'',drawing:a.drawing||null,flow:a.flow||null,scope:j?.scope||'',sub_price:num(j?.sub_price)};
+  try{const ex=S.templates.find(t=>t.name.toLowerCase()===row.name.toLowerCase());
+    const t=ex&&confirm(`Replace the template "${ex.name}"?`)?await upd('templates',ex.id,row):await ins('templates',row);
+    await upd('addresses',aid,{template_id:t.id});toast('Template saved');route()}catch(e){toast(e.message,true)}
+}
+function pageTemplates(){
+  shell('templates',`<h1>Templates</h1><p class="muted">Save one from an address's Estimate step. Using it on a new lot fills the estimate, drawing, scope and sub price.</p>
+  <div class="card scroll"><table><tr><th>Name</th><th>Builder</th><th class="r">Estimate</th><th class="r">Sub price</th><th>Drawing</th><th>Used on</th><th></th></tr>
+  ${[...S.templates].sort((x,y)=>x.name.localeCompare(y.name)).map(t=>{const used=S.addresses.filter(a=>a.template_id===t.id);return `<tr><td><b>${esc(t.name)}</b></td><td>${esc(clientName(t.client_id))}</td><td class="r mono">${money(docTotals({items:t.items||[],discount:0,tax_rate:0}).total)}</td><td class="r mono">${money(num(t.sub_price))}</td><td>${t.drawing?'Yes':''}</td>
+   <td>${used.map(a=>`<a href="#addr/${a.id}">${esc(street(a.address))}</a>`).join(', ')}</td><td class="r"><button class="btn sm ghost" onclick="tplRename('${t.id}')">Rename</button> <button class="btn sm red" onclick="doArchive('templates','${t.id}','template')">Archive</button></td></tr>`}).join('')||'<tr><td colspan="7" class="muted">No templates yet.</td></tr>'}</table></div>`);
+}
+async function tplRename(id){const t=byId('templates',id),n=prompt('New name',t.name);if(!n)return;try{await upd('templates',id,{name:n.trim()});route()}catch(e){toast(e.message,true)}}
+/* ---------- HOME: today, what needs you, active jobs, money ---------- */
+function pageHomeDash(){
+  const td=today(),yr=td.slice(0,4),mo=td.slice(0,7);
+  const visits=S.addresses.filter(a=>a.est_at&&estDay(a)===td).sort((x,y)=>x.est_at.localeCompare(y.est_at));
+  const installs=S.jobs.filter(j=>j.scheduled_date===td&&j.status!=='canceled');
+  const newLeads=S.requests.filter(r=>r.status==='new'),fu=followups();
+  const toApprove=S.jobs.filter(j=>j.status==='submitted');
+  const toInspect=S.jobs.filter(j=>j.status==='approved'&&!(j.inspection&&j.inspection.passed_at));
+  const counts=STAGES.map((s,i)=>S.addresses.filter(a=>!doneOn(a)&&curStep(a)===i).length);
+  const pays=S.payments.filter(p=>(p.pay_date||'').startsWith(yr)),rev=sum(pays,p=>p.amount),cashMo=sum(S.payments.filter(p=>(p.pay_date||'').startsWith(mo)),p=>p.amount);
+  const subIds=new Set(S.vendors.filter(v=>v.kind==='Subcontractor').map(v=>v.id));
+  const subCost=sum(S.bills.filter(b=>subIds.has(b.vendor_id)&&(b.bill_date||'').startsWith(yr)),b=>b.amount);
+  const subMo=sum(S.bills.filter(b=>subIds.has(b.vendor_id)&&(b.bill_date||'').startsWith(mo)),b=>b.amount);
+  const subDue=sum(S.bills.filter(b=>subIds.has(b.vendor_id)&&b.status!=='paid'),b=>b.amount);
+  const signed=S.documents.filter(d=>d.kind==='estimate'&&d.status==='approved');
+  const owed=sum(signed,d=>Math.max(0,docTotals(d).total-sum(S.payments.filter(p=>p.document_id===d.id),p=>p.amount)));
+  const pipe=sum(S.documents.filter(d=>d.kind==='estimate'&&d.status==='sent'),d=>docTotals(d).total);
+  const tile=(l,v,sub)=>`<div class="card" style="flex:1;min-width:170px;margin:0"><div class="muted" style="font-size:12px;text-transform:uppercase;letter-spacing:.06em">${l}</div><div style="font:700 28px 'Barlow Condensed',sans-serif;color:#10243E">${v}</div>${sub?`<div class="muted" style="font-size:13px">${sub}</div>`:''}</div>`;
+  const line=(href,txt)=>`<p><a href="${href}">${txt}</a></p>`;
+  const addrOfJob=j=>j.address_id?'#addr/'+j.address_id:'#job/'+j.id;
+  const needs=[newLeads.length?line('crm/',`${newLeads.length} new lead${newLeads.length>1?'s':''}`):'',fu.length?line('#addresses',`${fu.length} text${fu.length>1?'s':''} to send`):'',
+    ...toApprove.map(j=>line(addrOfJob(j),`Photos in: approve the sub at ${esc(street(j.address))}`)),...toInspect.map(j=>line(addrOfJob(j),`Inspect ${esc(street(j.address))}`))].join('');
+  shell('home',`<h1>${new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})}</h1>
+  <div class="row" style="gap:12px;align-items:stretch;margin-bottom:14px">${tile('Gross profit · month to date',money(cashMo-subMo),`minus ${money(subMo)} subs`)}${tile('Gross profit · year to date',money(rev-subCost),`minus ${money(subCost)} subs`)}</div>
+  <div class="two"><div class="card"><h3>Today</h3>${visits.map(a=>line('#addr/'+a.id,`${fmtTime(a.est_at)} estimate · ${esc(street(a.address))}`)).join('')}${installs.map(j=>line(addrOfJob(j),`Install · ${esc(street(j.address))} · ${esc(byId('vendors',j.vendor_id)?.name||'no sub')}`)).join('')||(visits.length?'':'<p class="muted">Nothing scheduled today.</p>')}</div>
+   <div class="card" style="border-color:${needs?'var(--yellow)':'var(--line)'}"><h3>Needs you</h3>${needs||'<p class="muted">All caught up.</p>'}</div></div>
+  <div class="card"><h3>Active jobs</h3><div class="row" style="gap:6px">${STAGES.map((s,i)=>`<a href="#addresses" onclick="FILT.astage=${i};FILT.adone='active'" style="flex:1;min-width:90px;text-align:center;padding:10px 4px;border-radius:6px;background:${counts[i]?'#10243E':'#EEF1F5'};color:${counts[i]?'#fff':'#5B6B80'};text-decoration:none"><div style="font:700 26px 'Barlow Condensed',sans-serif">${counts[i]}</div><div style="font-size:12px;font-weight:700">${s}</div></a>`).join('')}</div></div>`);
+}
+async function addrClose(id,on){try{await upd('addresses',id,on?{closed_at:new Date().toISOString(),reopened_at:null}:{closed_at:null,reopened_at:new Date().toISOString()});toast(on?'Job closed':'Reopened');route()}catch(e){toast(e.message,true)}}
+function addrPay(docId){DOC=JSON.parse(JSON.stringify(byId('documents',docId)));payForm()}
+async function addrSaveContact(id){
+  const a=av(byId('addresses',id)),v=k=>$('#ac_'+k).value.trim();
+  const row={name:v('name'),phone:v('phone'),email:v('email'),notes:v('notes'),address:v('addr')||a.address};
+  if(!row.name){toast('Add a name',true);return}
+  try{
+    if(a.client)await upd('clients',a.client.id,row);
+    else{const c=await ins('clients',row);await upd('addresses',id,{client_id:c.id});for(const r of addrReqs(a))await upd('requests',r.id,{client_id:c.id})}
+    if(row.address!==a.address)await upd('addresses',id,{address:row.address});
+    toast('Contact saved');route();
+  }catch(e){toast(e.message,true)}
+}
+function addrContact(id){
+  const a=av(byId('addresses',id));
+  formModal('Save as client',[{k:'name',label:'Name',req:true},{k:'phone',label:'Phone'},{k:'email',label:'Email',type:'email'},{k:'notes',label:'Notes',type:'textarea'}],{name:a.name,phone:a.phone,email:a.email},
+    async v=>{const c=await ins('clients',{...v,address:a.address});await upd('addresses',id,{client_id:c.id});for(const r of addrReqs(a))await upd('requests',r.id,{client_id:c.id})});
 }
 /* ---------- GUTTER DRAWING: tap to draw gutter runs and downspouts on the aerial photo ---------- */
 let DR=null;
 async function pageDraw(id){
-  const c=byId('clients',id);if(!c){location.hash='clients';return}
+  const A=byId('addresses',id);if(!A){const x=S.addresses.find(y=>y.client_id===id);location.hash=x?'draw/'+x.id:'addresses';return}
+  const c={...av(A),name:street(A.address)};
   if(!DR||DR.id!==id){
     DR={id,d:c.drawing&&c.drawing.c?AGBDraw.norm(JSON.parse(JSON.stringify(c.drawing))):null,mode:'gutter',cur:null,hist:[]};
   }
-  shell('clients',`<p><a href="#client/${id}">‹ ${esc(c.name)}</a></p>
+  shell('addresses',`<p><a href="#addr/${id}">‹ ${esc(c.name)}</a></p>
   <div class="row between"><h1 style="margin:0">Gutter drawing</h1><div class="row"><button class="btn ghost" onclick="drawUndo()">Undo</button><button class="btn y" onclick="drawSave()">Save</button></div></div>
   <p class="muted" style="margin:4px 0 10px">${esc(c.address||'No address yet')}</p>
   <div id="drMain"><div class="card"><p class="muted">Finding the house…</p></div></div>`);
   if(!DR.d){
     const g=c.address?await AGBDraw.geocode(c.address):null;
-    if(!g){$('#drMain').innerHTML=`<div class="card"><p>Couldn't find that address on the map. Check the client's address, or type a nearby address:</p><div class="row"><input id="drAddr" style="flex:1" value="${esc(c.address||'')}"><button class="btn y" onclick="drawFind()">Find</button></div></div>`;return}
+    if(!g){$('#drMain').innerHTML=`<div class="card"><p>Couldn't find that address on the map. Check the client's address, or type a nearby address:</p><div class="row"><input id="drAddr" style="flex:1" value="${esc(c.address||'')}"><button class="btn y" onclick="drawFind()">Find</button></div><p style="margin-top:14px"><b>New construction?</b> Draw on the floor plan instead:</p><label class="btn y">Upload plan PDF<input type="file" accept="application/pdf,image/*" style="display:none" onchange="drawPlanFile(this.files[0]);this.value=''"></label></div>`;return}
     DR.d={c:g.c,z:g.z,w:g.w,h:g.h,lines:[],spouts:[]};
   }
   drawUI();
 }
 async function drawFind(){const g=await AGBDraw.geocode($('#drAddr').value);if(!g){toast('Still not found',true);return}DR.d={c:g.c,z:g.z,w:g.w,h:g.h,lines:[],spouts:[]};drawUI()}
 function drawUI(){
-  const m=DR.mode,K=AGBDraw.KINDS,w=AGBDraw.fw(DR.d),h=AGBDraw.fh(DR.d);
+  const m=DR.mode,K=AGBDraw.KINDS,w=AGBDraw.fw(DR.d),h=AGBDraw.fh(DR.d),plan=AGBDraw.isPlan(DR.d);
   const b=(k,l,col)=>`<button class="btn ${m===k?'y':'ghost'}" onclick="drawMode('${k}')">${col?`<span style="display:inline-block;width:14px;height:6px;background:${col};border:1px solid #10243E;margin-right:6px;vertical-align:middle"></span>`:''}${l}</button>`;
   $('#drMain').innerHTML=`<div class="row" style="margin-bottom:8px">${b('gutter','Gutter',K.gutter.color)}${b('fascia','Fascia',K.fascia.color)}${b('soffit','Soffit',K.soffit.color)}${b('spout','Downspout',AGBDraw.SPOUT)}${b('erase','Erase')}
     <button class="btn" onclick="drawNew()" title="Start a separate run">+ New run</button>
-    <span style="flex:1"></span><button class="btn ghost" onclick="drawZoom(-1)" aria-label="Zoom out">−</button><button class="btn ghost" onclick="drawZoom(1)" aria-label="Zoom in">+</button></div>
-   <div id="drStage" style="position:relative;aspect-ratio:${w}/${h};width:100%;background:#1b2a3d;border-radius:6px;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none">
+    ${plan?b('scale','Set scale','#C4261D'):''}
+    <span style="flex:1"></span>
+    ${plan&&DR.pdf&&DR.pdf.n>1?`<button class="btn ghost" onclick="drawPage(-1)" ${DR.pdf.page<=1?'disabled':''}>‹</button><span class="muted">Page ${DR.pdf.page} of ${DR.pdf.n}</span><button class="btn ghost" onclick="drawPage(1)" ${DR.pdf.page>=DR.pdf.n?'disabled':''}>›</button>`:''}
+    <label class="btn ghost" title="New construction: draw on the floor plan instead">Plan PDF<input type="file" accept="application/pdf,image/*" style="display:none" onchange="drawPlanFile(this.files[0]);this.value=''"></label>
+    ${plan?`<button class="btn ghost" onclick="drawAerial()">Aerial photo</button>`:`<button class="btn ghost" onclick="drawZoom(-1)" aria-label="Zoom out">−</button><button class="btn ghost" onclick="drawZoom(1)" aria-label="Zoom in">+</button>`}</div>
+
+   <div id="drStage" style="position:relative;aspect-ratio:${w}/${h};width:100%;background:${plan?'#fff':'#1b2a3d'};border:${plan?'1px solid #C9D0D8':'0'};border-radius:6px;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none">
     <div id="drPan" style="position:absolute;inset:0"><img id="drImg" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none" draggable="false">
     <svg id="drSvg" viewBox="0 0 ${w} ${h}" style="position:absolute;inset:0;width:100%;height:100%"></svg></div></div>
    <div class="row between" style="margin-top:8px"><b id="drTot"></b><button class="btn ghost sm" onclick="drawClear()">Clear all</button></div>
@@ -700,7 +904,7 @@ function drawFit(){const st=$('#drStage');if(!st)return;const w=AGBDraw.fw(DR.d)
   st.style.width=Math.min(st.parentElement.clientWidth,avail*w/h)+'px'}
 window.addEventListener('resize',()=>{if(location.hash.startsWith('#draw/'))drawFit()});
 function drawBg(){const img=$('#drImg'),src=AGBDraw.bg(DR.d);let tries=0;if(img.src===src){img.style.cssText=AGBDraw.imgCss(DR.d)+';pointer-events:none';$('#drPan').style.transform='';drawSvg();return}img.onload=()=>{img.style.cssText=AGBDraw.imgCss(DR.d)+';pointer-events:none';$('#drPan').style.transform='';drawSvg()};img.onerror=()=>{if(++tries<3)setTimeout(()=>img.src=src+'&r='+tries,800)};img.src=src}
-function drawSvg(){const s=$('#drSvg');if(!s)return;s.innerHTML=AGBDraw.overlay(DR.d,{edit:true,cur:DR.cur});$('#drTot').innerHTML=AGBDraw.legend(DR.d)||'Nothing drawn yet'}
+function drawSvg(){const s=$('#drSvg');if(!s)return;s.innerHTML=AGBDraw.overlay(DR.d,{edit:true,cur:DR.cur});$('#drTot').innerHTML=AGBDraw.isPlan(DR.d)&&!DR.d.s?'<span style="color:#C4261D">Set the scale: tap <b>Set scale</b>, then tap both ends of a wall or dimension you know the length of.</span>':(AGBDraw.legend(DR.d)||'Nothing drawn yet')}
 function drawSnap(){DR.hist.push(JSON.stringify({d:DR.d,cur:DR.cur}));if(DR.hist.length>80)DR.hist.shift()}
 function drawUndo(){const h=DR.hist.pop();if(!h)return;const o=JSON.parse(h);DR.d=o.d;DR.cur=o.cur;drawUI()}
 function drawEnd(){if(DR.cur!=null){const r=DR.d.lines[DR.cur];if(r&&r.p.length<2)DR.d.lines.splice(DR.cur,1);DR.cur=null}}
@@ -723,9 +927,10 @@ function drawHook(){
   st.onpointermove=e=>{if(!down)return;const dx=e.clientX-down.x,dy=e.clientY-down.y;if(Math.hypot(dx,dy)>6)down.moved=true;if(!down.moved)return;
     if(down.hit){if(!down.snapped){drawSnap();down.snapped=true}const [x,y]=pt(e),ll=AGBDraw.toLL(DR.d,x,y),h=down.hit;
       if(h.s!=null)DR.d.spouts[h.s]=ll;else DR.d.lines[h.l].p[h.j]=ll;drawSvg();return}
-    $('#drPan').style.transform=`translate(${dx}px,${dy}px)`};
+    if(!AGBDraw.isPlan(DR.d))$('#drPan').style.transform=`translate(${dx}px,${dy}px)`};
   st.onpointerup=e=>{if(!down)return;const d0=down;down=null;
     if(d0.moved&&d0.hit){drawSvg();return}
+    if(d0.moved&&AGBDraw.isPlan(DR.d))return;
     if(d0.moved){const r=st.getBoundingClientRect(),dx=(e.clientX-d0.x)*W/r.width,dy=(e.clientY-d0.y)*H/r.height;
       DR.d.c=AGBDraw.toLL(DR.d,W/2-dx,H/2-dy);drawBg();return}
     const [x,y]=pt(e);drawTap(x,y)};
@@ -733,6 +938,10 @@ function drawHook(){
 }
 function drawTap(x,y){
   const d=DR.d,P=p=>AGBDraw.toPx(d,p);
+  if(DR.mode==='scale'){
+    if(!DR.sc){DR.sc=[x,y];d.sl=[[x,y],[x,y]];drawSvg();return}
+    const a=DR.sc;DR.sc=null;drawSnap();d.sl=[a,[x,y]];drawSvg();drawScaleAsk();return;
+  }
   if(DR.mode==='erase'){
     let hit=d.spouts.findIndex(p=>{const q=P(p);return Math.hypot(q[0]-x,q[1]-y)<14});
     if(hit>=0){drawSnap();d.spouts.splice(hit,1);drawSvg();return}
@@ -749,13 +958,65 @@ function drawTap(x,y){
   if(!cur||cur.t!==DR.mode){drawEnd();d.lines.push({t:DR.mode,p:[ll]});DR.cur=d.lines.length-1}else cur.p.push(ll);
   drawSvg();
 }
+/* plans: a PDF or picture of the floor plan for new construction */
+let PDFJS=null;
+function loadPdfJs(){return PDFJS||(PDFJS=new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+  sc.onload=()=>{pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';ok(pdfjsLib)};sc.onerror=()=>{PDFJS=null;no(new Error('Could not load the PDF reader'))};document.head.appendChild(sc)}))}
+async function drawRenderPage(){
+  const pg=await DR.pdf.doc.getPage(DR.pdf.page),v1=pg.getViewport({scale:1}),k=Math.min(2400/Math.max(v1.width,v1.height),4),v=pg.getViewport({scale:k});
+  const cv=document.createElement('canvas');cv.width=Math.round(v.width);cv.height=Math.round(v.height);const cx=cv.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,cv.width,cv.height);
+  await pg.render({canvasContext:cx,viewport:v}).promise;return {url:cv.toDataURL('image/jpeg',.82),pw:cv.width,ph:cv.height};
+}
+function planFrame(pw,ph){const k=640/Math.max(pw,ph);return {w:Math.round(pw*k),h:Math.round(ph*k)}}
+async function drawPlanFile(file){
+  if(!file)return;
+  if(DR.d&&(DR.d.lines.length||DR.d.spouts.length)&&!confirm('Start over on the plan? The current drawing will be cleared.'))return;
+  toast('Loading the plan…');
+  try{
+    let img;
+    if(/pdf$/i.test(file.type)||/\.pdf$/i.test(file.name)){
+      const lib=await loadPdfJs(),doc=await lib.getDocument({data:await file.arrayBuffer()}).promise;
+      DR.pdf={doc,page:1,n:doc.numPages};img=await drawRenderPage();
+    }else{
+      DR.pdf=null;const url=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(file)});
+      const im=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(new Error('Could not read that picture'));i.src=url});
+      const k=Math.min(1,2400/Math.max(im.width,im.height)),cv=document.createElement('canvas');cv.width=Math.round(im.width*k);cv.height=Math.round(im.height*k);
+      const cx=cv.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,cv.width,cv.height);cx.drawImage(im,0,0,cv.width,cv.height);img={url:cv.toDataURL('image/jpeg',.82),pw:cv.width,ph:cv.height};
+    }
+    if(DR.d)drawSnap();
+    DR.d={kind:'plan',c:[0,0],img:img.url,...planFrame(img.pw,img.ph),s:null,sl:null,lines:[],spouts:[]};
+    DR.cur=null;DR.sc=null;DR.mode='scale';drawUI();toast(DR.pdf&&DR.pdf.n>1?'Use ‹ › to pick the page with the plan, then set the scale':'Now set the scale: tap both ends of a known length');
+  }catch(e){toast(e.message,true)}
+}
+async function drawPage(k){
+  if(!DR.pdf)return;const n=DR.pdf.page+k;if(n<1||n>DR.pdf.n)return;DR.pdf.page=n;toast('Loading page '+n+'…');
+  const img=await drawRenderPage();Object.assign(DR.d,{img:img.url,...planFrame(img.pw,img.ph)});drawUI();
+}
+function drawScaleAsk(){
+  modal(`<h2>How long is that line?</h2><p class="muted">Enter the real length of the wall or dimension you tapped.</p>
+   <form onsubmit="return drawScaleSet(event)"><div class="two"><label class="f">Feet<input id="sc_ft" type="number" min="0" step="any" required></label><label class="f">Inches<input id="sc_in" type="number" min="0" max="11.99" step="any" value="0"></label></div>
+   <div class="mact"><button type="button" class="btn ghost" onclick="closeModal();DR.d.sl=null;drawUI()">Cancel</button><button class="btn">Set scale</button></div></form>`);
+  setTimeout(()=>$('#sc_ft')?.focus(),30);
+}
+function drawScaleSet(e){
+  e.preventDefault();const ft=num($('#sc_ft').value)+num($('#sc_in').value)/12,[a,b]=DR.d.sl,u=Math.hypot(b[0]-a[0],b[1]-a[1]);
+  if(!ft||u<5){toast('Tap two points farther apart and enter a length',true);return false}
+  DR.d.s=ft/u;closeModal();DR.mode='gutter';drawUI();toast('Scale set. Lengths now show in feet.');return false;
+}
+function drawAerial(){if(!confirm('Switch back to the aerial photo? The plan drawing will be cleared.'))return;const id=DR.id;DR=null;pageDraw(id)}
+async function planUpload(d){
+  if(!AGBDraw.isPlan(d)||!String(d.img).startsWith('data:')||MODE!=='supabase')return d;
+  const blob=await (await fetch(d.img)).blob(),path=`${DR.id}/${uid()}.jpg`;
+  const up=await sb.storage.from('plans').upload(path,blob,{contentType:'image/jpeg',upsert:false});if(up.error)throw up.error;
+  return {...d,img:sb.storage.from('plans').getPublicUrl(path).data.publicUrl};
+}
 async function drawSave(){
   drawEnd();
   const d=DR.d;if(!d){toast('Nothing to save',true);return}
-  try{await upd('clients',DR.id,{drawing:(d.lines.length||d.spouts.length)?d:null});const id=DR.id;DR=null;toast('Drawing saved');location.hash='client/'+id}catch(e){toast(e.message,true)}
+  try{const dd=await planUpload(d);await upd('addresses',DR.id,{drawing:(d.lines.length||d.spouts.length||AGBDraw.isPlan(d))?dd:null});const id=DR.id;DR=null;toast('Drawing saved');location.hash='addr/'+id}catch(e){toast(e.message,true)}
 }
 function estAppt(id){
-  const c=byId('clients',id),t=c.est_at?new Date(c.est_at):null;
+  const c=av(byId('addresses',id)),t=c.est_at?new Date(c.est_at):null;
   modal(`<h2>Estimate appointment</h2><p class="muted">${esc(c.name)} · ${esc(c.address||'no address yet')}</p>
    <form onsubmit="return estSave(event,'${id}')">
    <div class="two"><label class="f">Date<input type="date" id="ea_d" value="${t?t.toLocaleDateString('en-CA'):''}" required></label>
@@ -769,16 +1030,16 @@ async function estSave(e,id){
   e.preventDefault();const d=$('#ea_d').value,t=$('#ea_t').value;if(!d||!t)return false;
   const patch={est_at:new Date(d+'T'+t).toISOString(),est_note:$('#ea_n').value.trim()||null,est_confirmed_at:null,est_reminded_at:null};
   const a=$('#ea_a');if(a)patch.address=a.value.trim();
-  try{await upd('clients',id,patch);
-    for(const r of clientReqs(byId('clients',id)).filter(r=>r.status==='new'))await upd('requests',r.id,{status:'contacted'});
+  try{await upd('addresses',id,patch);
+    for(const r of addrReqs(byId('addresses',id)).filter(r=>r.status==='new'))await upd('requests',r.id,{status:'contacted'});
     closeModal();route();toast('Saved. Tap Text confirmation to send it.')}catch(err){toast(err.message,true)}
   return false;
 }
-async function estCancel(id){if(!confirm('Cancel this estimate appointment?'))return;try{await upd('clients',id,{est_at:null,est_confirmed_at:null,est_reminded_at:null});closeModal();route()}catch(e){toast(e.message,true)}}
+async function estCancel(id){if(!confirm('Cancel this estimate appointment?'))return;try{await upd('addresses',id,{est_at:null,est_confirmed_at:null,est_reminded_at:null});closeModal();route()}catch(e){toast(e.message,true)}}
 async function estText(id,kind){
-  const c=byId('clients',id);if(!c.phone){toast('No phone number for this client',true);return}
+  const c=av(byId('addresses',id));if(!c.phone){toast('No phone number for this address',true);return}
   location.href=smsHref(c.phone,kind==='remind'?estRemindMsg(c):estConfirmMsg(c));
-  try{await upd('clients',id,{[kind==='remind'?'est_reminded_at':'est_confirmed_at']:new Date().toISOString()});setTimeout(route,400)}catch(e){toast(e.message,true)}
+  try{await upd('addresses',id,{[kind==='remind'?'est_reminded_at':'est_confirmed_at']:new Date().toISOString()});setTimeout(route,400)}catch(e){toast(e.message,true)}
 }
 
 /* ---------- BILLS & VENDORS ---------- */
@@ -1256,11 +1517,11 @@ function pageJobs(){
     const js=jobs.filter(j=>j.scheduled_date===d);
     const inv=show.inv?S.documents.filter(x=>x.kind==='invoice'&&x.due_date===d&&['sent','partial','overdue'].includes(docStatus(x))):[];
     const bl=show.bills?S.bills.filter(b=>b.due_date===d&&b.status!=='paid'):[];
-    const ea=S.clients.filter(c=>c.est_at&&estDay(c)===d).sort((a,b)=>a.est_at.localeCompare(b.est_at));
+    const ea=S.addresses.filter(c=>c.est_at&&estDay(c)===d).sort((a,b)=>a.est_at.localeCompare(b.est_at));
     return `<div class="cal-d ${d.slice(0,7)!==ym?'out':''} ${d===today()?'today':''}" ondragover="event.preventDefault()" ondrop="dropJob(event,'${d}')" ondblclick="newJob('${d}')">
       <div class="cal-n">${+d.slice(8)}</div>
-      ${ea.map(c=>`<div class="cal-j" onclick="event.stopPropagation();location.hash='client/${c.id}'" style="border-left-color:#FFC629;background:#FFF6D6" title="Estimate appointment">${fmtTime(c.est_at)} Estimate<small>${esc(c.name)}</small></div>`).join('')}
-      ${js.map(j=>{const s=jobStatus(j);return `<div class="cal-j" draggable="true" ondragstart="event.dataTransfer.setData('text',this.dataset.id)" data-id="${j.id}" onclick="location.hash='job/${j.id}'" style="border-left-color:${JOB_COLOR[s]}" title="${esc(JOB_STATUS[s])}">${esc(clientName(j.client_id)||j.address||'Job')}<small>${esc(byId('vendors',j.vendor_id)?.name||'no sub')}</small></div>`}).join('')}
+      ${ea.map(c=>`<div class="cal-j" onclick="event.stopPropagation();location.hash='addr/${c.id}'" style="border-left-color:#FFC629;background:#FFF6D6" title="Estimate appointment">${fmtTime(c.est_at)} Estimate<small>${esc(street(c.address))}</small></div>`).join('')}
+      ${js.map(j=>{const s=jobStatus(j);return `<div class="cal-j" draggable="true" ondragstart="event.dataTransfer.setData('text',this.dataset.id)" data-id="${j.id}" onclick="location.hash='job/${j.id}'" style="border-left-color:${JOB_COLOR[s]}" title="${esc(JOB_STATUS[s])}">${esc(street(j.address)||clientName(j.client_id)||'Job')}<small>${esc(byId('vendors',j.vendor_id)?.name||'no sub')}</small></div>`}).join('')}
       ${inv.map(x=>`<div class="cal-m" onclick="location.hash='doc/${x.id}'">$ Inv #${x.number} due ${money(docTotals(x).bal)}</div>`).join('')}
       ${bl.map(b=>`<div class="cal-m red" onclick="location.hash='bills'">Pay ${esc(byId('vendors',b.vendor_id)?.name||'')} ${money(b.amount)}</div>`).join('')}
     </div>`};
@@ -1272,26 +1533,26 @@ function pageJobs(){
     <label class="muted"><input type="checkbox" ${show.inv?'checked':''} onchange="FILT.jshow={...(FILT.jshow||{inv:true,bills:true}),inv:this.checked};route()"> Invoices due</label>
     <label class="muted"><input type="checkbox" ${show.bills?'checked':''} onchange="FILT.jshow={...(FILT.jshow||{inv:true,bills:true}),bills:this.checked};route()"> Bills due</label>
     <button class="btn y" onclick="newJob(today())">+ Job</button></div></div>
-  ${waiting.length?`<div class="card" style="border-color:var(--yellow)"><b>${waiting.length} job${waiting.length===1?'':'s'} waiting for your approval:</b> ${waiting.map(j=>`<a href="#job/${j.id}">${esc(clientName(j.client_id)||j.address)}</a>`).join(', ')}</div>`:''}
+  ${waiting.length?`<div class="card" style="border-color:var(--yellow)"><b>${waiting.length} job${waiting.length===1?'':'s'} waiting for your approval:</b> ${waiting.map(j=>`<a href="#job/${j.id}">${esc(street(j.address)||clientName(j.client_id))}</a>`).join(', ')}</div>`:''}
   <div class="row between" style="margin-bottom:8px"><button class="btn ghost sm" onclick="FILT.ym='${shift(-1)}';route()">‹ Prev</button>
    <h2 style="margin:0">${first.toLocaleDateString('en-US',{month:'long',year:'numeric'})}</h2>
    <div class="row"><button class="btn ghost sm" onclick="FILT.ym=null;route()">Today</button><button class="btn ghost sm" onclick="FILT.ym='${shift(1)}';route()">Next ›</button></div></div>
   <div class="cal">${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>`<div class="cal-h">${d}</div>`).join('')}${days.map(cell).join('')}</div>
   <p class="muted">Drag a job to another day to reschedule. Double-click a day to add a job. ${Object.entries(JOB_STATUS).map(([k,l])=>`<span style="border-left:4px solid ${JOB_COLOR[k]};padding-left:4px;margin-left:8px">${l}</span>`).join('')}</p>
-  ${unsched.length?`<div class="card"><h3>Not scheduled yet</h3>${unsched.map(j=>`<div class="cal-j" draggable="true" ondragstart="event.dataTransfer.setData('text',this.dataset.id)" data-id="${j.id}" onclick="location.hash='job/${j.id}'" style="display:inline-block;margin:3px">${esc(clientName(j.client_id)||j.address||'Job')}</div>`).join('')}<p class="muted">Drag one onto a day to schedule it.</p></div>`:''}
+  ${unsched.length?`<div class="card"><h3>Not scheduled yet</h3>${unsched.map(j=>`<div class="cal-j" draggable="true" ondragstart="event.dataTransfer.setData('text',this.dataset.id)" data-id="${j.id}" onclick="location.hash='job/${j.id}'" style="display:inline-block;margin:3px">${esc(street(j.address)||clientName(j.client_id)||'Job')}</div>`).join('')}<p class="muted">Drag one onto a day to schedule it.</p></div>`:''}
   ${(()=>{const rv=S.jobs.filter(j=>j.repeat_months&&j.status!=='canceled'&&!j.next_job_id).sort((a,b)=>(a.scheduled_date||'').localeCompare(b.scheduled_date||''));
-    return rv.length?`<div class="card"><h3>Recurring visits</h3>${rv.map(j=>`<p><a href="#job/${j.id}">${esc(clientName(j.client_id)||j.address)}</a>: next ${fmtDate(j.scheduled_date)||'not scheduled'} · every ${j.repeat_months} months</p>`).join('')}</div>`:''})()}`);
+    return rv.length?`<div class="card"><h3>Recurring visits</h3>${rv.map(j=>`<p><a href="#job/${j.id}">${esc(street(j.address)||clientName(j.client_id))}</a>: next ${fmtDate(j.scheduled_date)||'not scheduled'} · every ${j.repeat_months} months</p>`).join('')}</div>`:''})()}`);
 }
 async function dropJob(e,d){e.preventDefault();const id=e.dataTransfer.getData('text');if(!id)return;try{await upd('jobs',id,{scheduled_date:d});toast('Moved to '+fmtDate(d));route()}catch(err){toast(err.message,true)}}
-async function newJob(date,fromDoc,clientId){
-  const d=fromDoc?byId('documents',fromDoc):null;
-  const c=d?byId('clients',d.client_id):clientId?byId('clients',clientId):null;
+async function newJob(date,fromDoc,clientId,addrId){
+  const d=fromDoc&&fromDoc!=='undefined'?byId('documents',fromDoc):null,A=byId('addresses',addrId||d?.address_id);
+  const c=d?byId('clients',d.client_id):clientId?byId('clients',clientId):A?byId('clients',A.client_id):null;
   try{
-    const j=await ins('jobs',{scheduled_date:date||null,client_id:c?.id||null,document_id:d?.id||null,address:d?.job_address||c?.address||'',status:'scheduled',sub_price:0,
+    const j=await ins('jobs',{scheduled_date:date||null,client_id:c?.id||null,address_id:A?.id||null,document_id:d?.id||null,address:A?.address||d?.job_address||c?.address||'',status:'scheduled',sub_price:num(byId('templates',A?.template_id)?.sub_price),
       scope:d?(d.items||[]).map(i=>`${num(i.qty)} ${i.unit||''} ${i.desc}`.replace(/\s+/g,' ').trim()).join('\n'):'',
       ...(MODE==='demo'?{upload_key:uid()}:{})});
     if(j.address)geocodeJob(j.id,true);
-    location.hash='job/'+j.id;
+    if(location.hash.startsWith('#addr/'))route();else location.hash='job/'+j.id;
   }catch(e){toast(e.message,true)}
 }
 async function geocodeJob(id,quiet){
@@ -1313,7 +1574,7 @@ function pageJob(id){
   const ph=S.photos.filter(p=>p.job_id===id).sort((a,b)=>(a.created_at||'').localeCompare(b.created_at||''));
   const subs=S.vendors.filter(x=>x.kind==='Subcontractor').sort((a,b)=>a.name.localeCompare(b.name));
   const docs=S.documents.filter(d=>!j.client_id||d.client_id===j.client_id);
-  shell('jobs',`<div class="row between"><h1>Job: ${esc(c?.name||j.address||'')} <span class="pill" style="background:${JOB_COLOR[s]};color:${['submitted'].includes(s)?'#10243E':'#fff'}">${JOB_STATUS[s]}</span></h1>
+  shell('jobs',`<div class="row between"><div><h1 style="margin-bottom:4px">${esc(street(j.address)||c?.name||'Job')} <span class="pill" style="background:${JOB_COLOR[s]};color:${['submitted'].includes(s)?'#10243E':'#fff'}">${JOB_STATUS[s]}</span></h1><p class="muted" style="margin:0">${esc(c?.name||'')}${j.address_id?` · <a href="#addr/${j.address_id}">address page</a>`:''}</p></div>
    <div class="row">
     ${['submitted','rejected','accepted','scheduled'].includes(j.status)?`<button class="btn y" onclick="approveJob('${id}')">Approve for payment</button>`:''}
     ${j.status==='submitted'?`<button class="btn red" onclick="rejectJob('${id}')">Send back</button>`:''}
@@ -1342,6 +1603,7 @@ function pageJob(id){
     <label class="f">Notes for the sub (gate code, dog, etc.)<textarea id="j_notes">${esc(j.notes||'')}</textarea></label>
    </div></div>
    <div class="mact"><button class="btn" onclick="saveJob('${id}',true)">Save job</button></div></div>
+  <!--INSP-->${inspCard(j)}<!--PHOTOS-->
   <div class="card"><div class="row between"><h3>Photos</h3>
    <div class="row"><select id="ownKind">${opts(photoKinds())}</select>
     <label class="btn y" style="margin:0">Take photo<input type="file" accept="image/*" capture="environment" style="display:none" onchange="ownerPhoto('${id}',this.files[0])"></label></div></div>
@@ -1355,6 +1617,22 @@ function pageJob(id){
   </div>
   ${j.bill_id?`<p class="muted">Sub bill: <a href="#bills">${money(byId('bills',j.bill_id)?.amount)} ${byId('bills',j.bill_id)?.status==='paid'?'paid':'open'}</a>${j.client_notified_at?` · Client emailed ${fmtDate(j.client_notified_at.slice(0,10))}`:''}</p>`:''}`);
   loadPhotoUrls(ph);
+}
+/* final inspection: the client sees the same checklist live on their documents link */
+function inspCard(j){
+  const L=window.AGBDocs?AGBDocs.INSPECT:[],ins=j.inspection||{},done=ins.checked||[],n=L.filter((x,i)=>done[i]).length;
+  return `<div class="card"><div class="row between"><h3>Inspection checklist</h3>
+    ${ins.passed_at?`<span class="pill paid">Passed ${fmtDate(ins.passed_at.slice(0,10))}</span>`:`<button class="btn sm y" ${n<L.length?'disabled title="Check every item first"':''} onclick="inspPass('${j.id}')">Inspection passed</button>`}</div>
+   <p class="muted">${n} of ${L.length} checked. The client sees this checklist fill in on their link.</p>
+   ${L.map((x,i)=>`<label class="row" style="gap:10px;padding:6px 0;border-bottom:1px solid #EEF1F5;cursor:pointer"><input type="checkbox" style="width:20px;height:20px" ${done[i]?'checked':''} ${ins.passed_at?'disabled':''} onchange="inspCheck('${j.id}',${i},this.checked)"> ${esc(x)}</label>`).join('')}</div>`;
+}
+async function inspCheck(id,i,on){
+  const j=byId('jobs',id),ins={...(j.inspection||{})},c=[...(ins.checked||[])];c[i]=on;ins.checked=c;
+  try{await upd('jobs',id,{inspection:ins});route()}catch(e){toast(e.message,true)}
+}
+async function inspPass(id){
+  const j=byId('jobs',id);if(!confirm('Mark the final inspection passed? The client will see it on their link.'))return;
+  try{await upd('jobs',id,{inspection:{...(j.inspection||{}),passed_at:new Date().toISOString(),by:meName()}});toast('Inspection passed');route()}catch(e){toast(e.message,true)}
 }
 async function saveJob(id,msg){
   const g=k=>document.getElementById('j_'+k)?.value;
@@ -1395,6 +1673,14 @@ async function shrinkPhoto(file,max,q){
   return await new Promise(r=>c.toBlob(r,'image/jpeg',q));
 }
 const blobToDataUrl=b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b)});
+async function docPhotos(did,files){
+  files=[...(files||[])];if(!files.length)return;const d=byId('documents',did);toast('Saving '+files.length+' photo'+(files.length>1?'s':'')+'…');
+  try{for(const f of files){let path;
+    if(MODE==='supabase'){const blob=await shrinkPhoto(f,2000,.85);path=`est-${did}/${uid()}.jpg`;const {error}=await sb.storage.from('job-photos').upload(path,blob,{contentType:'image/jpeg'});if(error)throw error}
+    else path=await blobToDataUrl(await shrinkPhoto(f,700,.6));
+    await ins('photos',{document_id:did,client_id:d?.client_id||null,kind:'Before',path,source:'owner'})}
+    toast('Before photos saved');renderDoc()}catch(e){toast(e.message,true)}
+}
 async function ownerPhoto(id,file){
   if(!file)return;const j=byId('jobs',id);const kind=$('#ownKind').value;
   toast('Checking location...');
@@ -1419,7 +1705,7 @@ async function approveJob(id){
   if(ph.length&&!ph.some(p=>p.passed)&&!confirm('No photo passed the location check. Approve anyway?'))return;
   try{
     let bill=j.bill_id?byId('bills',j.bill_id):null;
-    if(!bill)bill=await ins('bills',{vendor_id:j.vendor_id,bill_number:'Job '+(clientName(j.client_id)||j.address||'').slice(0,40),bill_date:today(),due_date:addDays(today(),num(SET.sub_pay_days)),amount:num(j.sub_price),category:'Subcontractors',status:'open',notes:'Job at '+(j.address||'')});
+    if(!bill)bill=await ins('bills',{vendor_id:j.vendor_id,bill_number:'Job '+(street(j.address)||clientName(j.client_id)||'').slice(0,40),bill_date:today(),due_date:addDays(today(),num(SET.sub_pay_days)),amount:num(j.sub_price),category:'Subcontractors',status:'open',notes:'Job at '+(j.address||'')});
     await upd('jobs',id,{status:'approved',bill_id:bill.id,approved_at:new Date().toISOString(),reject_note:null});
     toast(`Approved. Bill for ${money(bill.amount)} added, due ${fmtDate(bill.due_date)}.`);
     await makeNextVisit(id);
@@ -1458,8 +1744,8 @@ async function downloadPhoto(pid){const p=byId('photos',pid),u=(await photoUrls(
 const daysAgo=iso=>iso?(Date.now()-new Date(iso).getTime())/864e5:999;
 function followups(){
   const out=[],tmr=addDays(today(),1);
-  S.clients.filter(c=>c.est_at&&!c.est_reminded_at&&estDay(c)===tmr).forEach(c=>{
-    out.push({kind:'Appointment reminder',t:'clients',id:c.id,f:'est_reminded_at',c,what:`${esc(c.name)}: estimate tomorrow, ${fmtWhen(c.est_at)}`,href:'#client/'+c.id,
+  S.addresses.map(av).filter(c=>c.est_at&&!c.est_reminded_at&&estDay(c)===tmr).forEach(c=>{
+    out.push({kind:'Appointment reminder',t:'addresses',id:c.id,aid:c.id,f:'est_reminded_at',c,what:`${esc(street(c.address))}: estimate tomorrow, ${fmtWhen(c.est_at)}`,href:'#addr/'+c.id,
       subj:'A-Grade Gutters: see you tomorrow',msg:estRemindMsg(c)})});
   S.jobs.filter(j=>j.scheduled_date&&j.scheduled_date>=today()&&j.scheduled_date<=tmr&&!j.reminder_sent_at&&!['approved','canceled'].includes(j.status)&&byId('clients',j.client_id)).forEach(j=>{
     const c=byId('clients',j.client_id);const day=j.scheduled_date===today()?'today':'tomorrow';
@@ -1477,6 +1763,7 @@ function followups(){
     const c=byId('clients',j.client_id);
     out.push({kind:'Review request',t:'jobs',id:j.id,f:'review_requested_at',c,what:`${esc(c.name)}: job at ${esc(j.address||'')} approved ${fmtDate((j.approved_at||'').slice(0,10))}`,href:'#job/'+j.id,
       subj:'How did we do? - A-Grade Gutters',msg:`Hi ${firstName(c)}, thanks for choosing A-Grade Gutters! If you're happy with your gutters, would you leave us a quick review? It really helps a small local business: ${SET.review_url}`})});
+  out.forEach(f=>{if(f.aid)return;const r=byId(f.t,f.id);f.aid=r?.address_id||(f.c&&S.addresses.find(x=>x.client_id===f.c.id)?.id)||null});
   return out;
 }
 async function sendFU(i,how){
@@ -1490,7 +1777,7 @@ async function reqToClient(id){
   try{
     let c=S.clients.find(x=>(r.phone&&x.phone&&x.phone.replace(/\D/g,'')===r.phone.replace(/\D/g,''))||(r.email&&x.email&&x.email.toLowerCase()===r.email.toLowerCase()));
     if(!c)c=await ins('clients',{name:r.name,phone:r.phone,email:r.email,address:r.address,notes:[r.service,r.preferred_date?'Wants '+fmtDate(r.preferred_date):'',r.message].filter(Boolean).join('. ')});
-    await upd('requests',id,{status:'quoted',client_id:c.id});DOC=null;location.hash='doc/new-estimate/'+c.id;
+    const A=await ensureAddr(r.address||c.address,c.id);await upd('requests',id,{status:'quoted',client_id:c.id,address_id:A?.id||null});DOC=null;location.hash='doc/new-estimate/'+(A?A.id:c.id);
   }catch(e){toast(e.message,true)}
 }
 async function reqStatus(id,st){try{await upd('requests',id,{status:st});route()}catch(e){toast(e.message,true)}}
@@ -1513,7 +1800,7 @@ function pageFollowups(){
     <td class="row"><button class="btn sm y" onclick="sendFU(${i},'text')" ${f.c.phone?'':'disabled'}>Text</button><button class="btn sm ghost" onclick="sendFU(${i},'email')" ${f.c.email?'':'disabled'}>Email</button><button class="btn sm ghost" onclick="sendFU(${i},'skip')">Skip</button></td></tr>`).join('')||'<tr><td colspan="4" class="muted">Nothing to send right now.</td></tr>'}
    </table></div>
   <div class="card"><h3>Recurring visits</h3>
-   ${S.jobs.filter(j=>j.repeat_months&&j.status!=='canceled'&&!j.next_job_id).sort((a,b)=>(a.scheduled_date||'').localeCompare(b.scheduled_date||'')).map(j=>`<p><a href="#job/${j.id}">${esc(clientName(j.client_id)||j.address)}</a>: next ${fmtDate(j.scheduled_date)||'not scheduled'} · every ${j.repeat_months} months</p>`).join('')||'<p class="muted">None yet. Set "Repeat visit" on a job (for example yearly gutter cleaning).</p>'}
+   ${S.jobs.filter(j=>j.repeat_months&&j.status!=='canceled'&&!j.next_job_id).sort((a,b)=>(a.scheduled_date||'').localeCompare(b.scheduled_date||'')).map(j=>`<p><a href="#job/${j.id}">${esc(street(j.address)||clientName(j.client_id))}</a>: next ${fmtDate(j.scheduled_date)||'not scheduled'} · every ${j.repeat_months} months</p>`).join('')||'<p class="muted">None yet. Set "Repeat visit" on a job (for example yearly gutter cleaning).</p>'}
   </div>`);
 }
 
