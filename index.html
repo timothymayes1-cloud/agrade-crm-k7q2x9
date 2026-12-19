@@ -62,6 +62,7 @@ main{padding:20px;max-width:1240px;margin:0 auto}
 .btn.ghost{background:#fff;color:var(--navy);border:1px solid var(--line)}
 .btn.sm{padding:4px 9px;font-size:13px}
 .btn.red{background:#fff;color:var(--red);border:1px solid var(--line)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
 table{width:100%;border-collapse:collapse;background:#fff}
 th{text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--soft);padding:8px;border-bottom:2px solid var(--line);white-space:nowrap}
 td{padding:7px 8px;border-bottom:1px solid var(--mist);vertical-align:middle}
@@ -144,7 +145,7 @@ label.f input:not([type=checkbox]),label.f select,label.f textarea{display:block
    A-Grade Books - bare-bones finances for A-Grade Gutters
    Data: Supabase (or "demo mode" in this browser only).
    ========================================================= */
-const TABLES=['clients','price_items','documents','accounts','vendors','bills','payments','transactions','rules','time_entries','owner_pay','contributions','jobs','photos','requests'];
+const TABLES=['clients','price_items','documents','accounts','vendors','bills','payments','transactions','rules','time_entries','owner_pay','contributions','jobs','photos','requests','vendor_docs'];
 const OWNERS=['Tim','Jacob'];
 const INCOME_CATS=['Gutter Income','Other Income'];
 const EXPENSE_CATS=['Materials','Subcontractors','Fuel','Vehicle & Truck','Tools & Equipment','Insurance','Marketing & Ads','Software & Subscriptions','Phone & Internet','Office & Supplies','Licenses & Permits','Bank & Card Fees','Meals','Professional Fees','Affiliate Referral Fees','Other Expense'];
@@ -617,8 +618,71 @@ function vendorForm(v){
     {k:'phone',label:'Phone'},{k:'email',label:'Email'},
     {k:'is_1099',label:'Gets a 1099 (subs and other non-corporate service providers)',type:'checkbox'},
     {k:'w9_on_file',label:'W-9 on file',type:'checkbox'},{k:'notes',label:'Notes',type:'textarea'}],v,
-    async x=>{v?await upd('vendors',v.id,x):await ins('vendors',{...x,...(MODE==='demo'?{portal_token:uid()}:{})})},
+    async x=>{v?await upd('vendors',v.id,x):await ins('vendors',{...x,...(MODE==='demo'?{portal_token:uid(),papers_key:uid(),status:'pending'}:{})})},
     v?`${v.kind==='Subcontractor'&&v.portal_token?`<button type="button" class="btn ghost" onclick="copyText(portalUrl(byId('vendors','${v.id}')))">Copy sub's app link</button>`:''}<button type="button" class="btn red" onclick="doArchive('vendors','${v.id}','vendor')">Archive</button>`:'');
+}
+/* ---------- SUB PAPERS & APPROVAL ---------- */
+const SUB_PAPERS=[['photo_id','Photo ID',true,false],['w9','W-9',true,false],['workers_comp',"Workers' comp or exemption",true,true],['insurance','Insurance certificate',true,true],['license','License',false,true]];
+const subDocs=v=>S.vendor_docs.filter(d=>d.vendor_id===v.id);
+const subDoc=(v,k)=>subDocs(v).filter(d=>d.kind===k).sort((a,b)=>(a.created_at||'').localeCompare(b.created_at||'')).slice(-1)[0];
+function subMissing(v){const m=SUB_PAPERS.filter(p=>p[2]&&!subDoc(v,p[0])).map(p=>p[1]);if(!v.zelle)m.push('Zelle');return m}
+function subExpired(v){return SUB_PAPERS.filter(p=>{const d=subDoc(v,p[0]);return d&&d.expires&&d.expires<today()}).map(p=>p[1])}
+function subStatusPill(v){if(v.status!=='active')return `<span class="pill sent">setup ${SUB_PAPERS.filter(p=>p[2]&&subDoc(v,p[0])).length+(v.zelle?1:0)}/${SUB_PAPERS.filter(p=>p[2]).length+1}</span>`;
+  return subExpired(v).length?'<span class="pill overdue">papers expired</span>':'<span class="pill paid">active</span>'}
+const subSetupMsg=v=>`Hi ${(v.name||'').split(' ')[0]}, it's A-Grade Gutters. Here's your setup link: ${portalUrl(v)} . Tap Share, then Add to Home Screen. Please ask your insurance agent to email your insurance certificate to ${SET.email}.`;
+const subApprovedMsg=v=>`Your insurance is in and you're approved! Job offers will come to your A-Grade link: ${portalUrl(v)}`;
+function subView(id){
+  const v=byId('vendors',id);if(!v)return;
+  const miss=subMissing(v),exp=subExpired(v),active=v.status==='active';
+  modal(`<h2>${esc(v.name)} ${subStatusPill(v)}</h2>
+  <p class="muted" style="margin-top:0">${esc(v.phone||'No phone')} · ${esc(v.email||'No email')} · Zelle: ${v.zelle?'<b>'+esc(v.zelle)+'</b>':'<span style="color:var(--red)">not given</span>'}${v.approved_at?' · Approved '+fmtDate(v.approved_at.slice(0,10)):''}</p>
+  <div class="scroll"><table><tr><th>Paper</th><th>Status</th><th>Expires</th><th></th></tr>
+  ${SUB_PAPERS.map(([k,name,req,hasExp])=>{const d=subDoc(v,k);const old=d&&d.expires&&d.expires<today();
+    return `<tr><td><b>${esc(name)}</b>${req?'':' <span class="muted">(optional)</span>'}</td>
+    <td>${d?`<span class="pill ${old?'overdue':'paid'}">${old?'expired':'in'}</span> ${fmtDate((d.created_at||'').slice(0,10))} by ${d.source==='owner'?'A-Grade':'sub'}`:`<span class="pill ${req?'overdue':''}">missing</span>`}</td>
+    <td>${hasExp&&d?`<input type="date" value="${d.expires||''}" onchange="subDocExpires('${d.id}',this.value)">`:''}</td>
+    <td class="r" style="white-space:nowrap">${d?`<button class="btn sm ghost" onclick="subDocOpen('${d.id}')">View</button> `:''}<label class="btn sm ghost">Upload<input type="file" style="display:none" accept="image/*,application/pdf" onchange="subDocUpload('${v.id}','${k}',this.files[0])"></label></td></tr>`}).join('')}
+  </table></div>
+  ${!active&&miss.length?`<p class="muted">Still missing: ${miss.map(esc).join(', ')}. The insurance certificate usually comes from their agent by email: save it, then Upload it here.</p>`:''}
+  ${exp.length?`<p style="color:var(--red)"><b>Expired:</b> ${exp.map(esc).join(', ')}. Don't offer jobs until it's replaced.</p>`:''}
+  <div class="mact">
+   <button class="btn ghost" onclick="closeModal();vendorForm(byId('vendors','${v.id}'))">Edit details</button>
+   <button class="btn ghost" onclick="copyText(portalUrl(byId('vendors','${v.id}')))">Copy link</button>
+   ${v.phone?`<a class="btn ghost" href="${smsHref(v.phone,subSetupMsg(v))}">Text setup link</a>`:''}
+   ${active?`<button class="btn ghost" onclick="subSetStatus('${v.id}','pending')">Pause (back to setup)</button>`
+     :`<button class="btn y" ${miss.length?'disabled title="Papers and Zelle are needed first"':''} onclick="subSetStatus('${v.id}','active')">Approve sub</button>`}
+   <button class="btn ghost" onclick="closeModal()">Close</button></div>`,true);
+}
+async function subSetStatus(id,st){
+  const v=byId('vendors',id);
+  if(st==='active'&&subMissing(v).length){toast('Still missing: '+subMissing(v).join(', '),true);return}
+  try{await upd('vendors',id,st==='active'?{status:'active',approved_at:new Date().toISOString(),w9_on_file:true,is_1099:true}:{status:'pending'});
+    toast(st==='active'?'Approved':'Moved back to setup');route();subView(id);
+    if(st==='active'&&v.phone&&confirm('Text '+v.name+' that they are approved?'))location.href=smsHref(v.phone,subApprovedMsg(v));
+  }catch(e){toast(e.message,true)}
+}
+async function subDocExpires(docId,val){try{await upd('vendor_docs',docId,{expires:val||null});toast('Saved');const d=byId('vendor_docs',docId);route();subView(d.vendor_id)}catch(e){toast(e.message,true)}}
+async function subDocOpen(docId){
+  const d=byId('vendor_docs',docId);if(!d)return;
+  if(MODE!=='supabase'){toast('Files can only be opened when connected to Supabase.',true);return}
+  const w=window.open('about:blank','_blank');
+  const {data,error}=await sb.storage.from('sub-papers').createSignedUrl(d.path,600);
+  if(error||!data?.signedUrl){w&&w.close();toast(error?.message||'Could not open the file',true);return}
+  if(w)w.location.href=data.signedUrl;else location.href=data.signedUrl;
+}
+async function subDocUpload(vid,kind,file){
+  if(!file)return;const v=byId('vendors',vid);
+  const isPdf=file.type==='application/pdf'||/\.pdf$/i.test(file.name);
+  if(!isPdf&&!/^image\//.test(file.type||'')){toast('Use a photo or a PDF.',true);return}
+  toast('Uploading...');
+  try{
+    let path='demo/'+kind;const ext=isPdf?'pdf':'jpg',type=isPdf?'application/pdf':'image/jpeg';
+    if(MODE==='supabase'){const blob=isPdf?file:await shrinkPhoto(file,2400,.85);path=`${v.papers_key}/${kind}-${uid()}.${ext}`;
+      const {error}=await sb.storage.from('sub-papers').upload(path,blob,{contentType:type});if(error)throw error}
+    for(const d of subDocs(v).filter(d=>d.kind===kind))await archive('vendor_docs',d.id);
+    await ins('vendor_docs',{vendor_id:vid,kind,path,file_name:(file.name||'').slice(0,200),content_type:type,source:'owner'});
+    toast('Uploaded. Add the expiry date if it has one.');route();subView(vid);
+  }catch(e){toast(e.message,true)}
 }
 function billForm(b){
   if(!S.vendors.length&&!b){toast('Add a vendor or sub first');vendorForm();return}
@@ -642,7 +706,7 @@ function vendorPaid(vid,year){
 }
 function pageBills(mode){
   const VENDTBL=()=>{const yr=thisYear();return `  <div class="card scroll"><table><tr><th>Name</th><th>Type</th><th>Phone</th><th>1099</th><th>W-9</th><th class="r">Paid ${yr}</th></tr>
-  ${[...S.vendors].sort((a,b)=>a.name.localeCompare(b.name)).map(v=>`<tr class="click" onclick="vendorForm(byId('vendors','${v.id}'))"><td><b>${esc(v.name)}</b></td><td>${esc(v.kind||'')}</td><td>${esc(v.phone||'')}</td><td>${v.is_1099?'Yes':''}</td><td>${v.is_1099?(v.w9_on_file?'<span class="pill paid">on file</span>':'<span class="pill overdue">missing</span>'):''}</td><td class="r mono">${money(vendorPaid(v.id,yr))}</td></tr>`).join('')||'<tr><td colspan="6" class="muted">No vendors yet.</td></tr>'}
+  ${[...S.vendors].sort((a,b)=>a.name.localeCompare(b.name)).map(v=>`<tr class="click" onclick="${v.kind==='Subcontractor'?`subView('${v.id}')`:`vendorForm(byId('vendors','${v.id}'))`}"><td><b>${esc(v.name)}</b></td><td>${esc(v.kind||'')}${v.kind==='Subcontractor'?' '+subStatusPill(v):''}</td><td>${esc(v.phone||'')}</td><td>${v.is_1099?'Yes':''}</td><td>${v.is_1099?(v.w9_on_file?'<span class="pill paid">on file</span>':'<span class="pill overdue">missing</span>'):''}</td><td class="r mono">${money(vendorPaid(v.id,yr))}</td></tr>`).join('')||'<tr><td colspan="6" class="muted">No vendors yet.</td></tr>'}
   </table></div>`};
   const show=FILT.bills||'open';
   const yr=thisYear();
@@ -1064,7 +1128,7 @@ function pageJob(id){
    <div>
     <div class="two"><label class="f">Date<input type="date" id="j_scheduled_date" value="${j.scheduled_date||''}"></label>
      <label class="f">Status<select id="j_status">${opts(Object.keys(JOB_STATUS).filter(k=>k!=='paid').map(k=>[k,JOB_STATUS[k]]),j.status)}</select></label></div>
-    <div class="two"><label class="f">Subcontractor<select id="j_vendor_id">${opts(subs.map(x=>[x.id,x.name]),j.vendor_id,'Not assigned')}</select></label>
+    <div class="two"><label class="f">Subcontractor<select id="j_vendor_id">${opts(subs.map(x=>[x.id,x.name+(x.status==='active'?'':' (setup not finished)')]),j.vendor_id,'Not assigned')}</select></label>
      <label class="f">Sub's price<input type="number" step="any" id="j_sub_price" value="${num(j.sub_price)}"></label></div>
     <label class="f">Repeat visit<select id="j_repeat_months">${opts([['3','Every 3 months'],['6','Every 6 months'],['12','Every year']],j.repeat_months?String(j.repeat_months):'','One time')}</select></label>
     ${j.next_job_id&&byId('jobs',j.next_job_id)?`<p class="muted">Next visit: <a href="#job/${j.next_job_id}">${fmtDate(byId('jobs',j.next_job_id).scheduled_date)}</a></p>`:j.repeat_months?'<p class="muted">The next visit is added to the calendar when you approve this job.</p>':''}

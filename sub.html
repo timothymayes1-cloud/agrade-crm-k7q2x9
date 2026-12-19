@@ -44,6 +44,17 @@ main{padding:14px;max-width:640px;margin:0 auto}
 .warn{background:var(--red);color:#fff;padding:10px 14px;font-weight:600}
 details summary{cursor:pointer;font-weight:700;margin:16px 0 8px}
 input[type=file]{display:none}
+.paper{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.paper:first-of-type{border-top:0}
+.paper .nm{font-weight:700}.paper .st{font-size:14px}
+.paper .go{margin-left:auto;flex:0 0 auto}
+.paper .btn{margin:0;padding:10px 14px;font-size:16px;width:auto}
+.ok{color:var(--green)}.no{color:var(--red)}
+.exp{display:block;font-size:14px;color:var(--soft);margin-top:4px}
+.exp input{font:inherit;font-size:15px;padding:4px 6px;border:1px solid var(--line);border-radius:6px}
+.zel{display:flex;gap:8px;margin-top:8px}.zel input{flex:1;font:inherit;padding:10px;border:1px solid var(--line);border-radius:8px}
+.zel .btn{margin:0;width:auto}
+.bar{height:8px;background:var(--mist);border-radius:8px;overflow:hidden;margin:6px 0 4px}.bar div{height:100%;background:var(--yellow)}
 </style>
 </head>
 <body>
@@ -76,7 +87,11 @@ const Demo={
     const jobs=(d.jobs||[]).filter(j=>j.vendor_id===v.id&&!j.archived&&j.status!=='canceled').map(j=>{const b=(d.bills||[]).find(b=>b.id===j.bill_id);
       return {...j,status:j.status==='approved'&&b?.status==='paid'?'paid':j.status,photos:(d.photos||[]).filter(p=>p.job_id===j.id&&!p.archived).map(p=>({kind:p.kind,passed:p.passed,distance_m:p.distance_m==null?null:Math.round(p.distance_m),created_at:p.created_at,source:p.source}))}});
     jobs.sort((a,b)=>(a.scheduled_date||'9').localeCompare(b.scheduled_date||'9'));
-    return {name:v.name,kinds:(d.settings&&d.settings.photo_kinds)||'After',jobs}},
+    return {name:v.name,status:v.status||'pending',zelle:v.zelle||'',papers_key:v.papers_key||v.id,papers:(d.vendor_docs||[]).filter(p=>p.vendor_id===v.id&&!p.archived),kinds:(d.settings&&d.settings.photo_kinds)||'After',jobs}},
+  addPaper(kind,path,name,type,exp){const d=this.load();const v=d.vendors.find(x=>x.portal_token===TOKEN);d.vendor_docs=d.vendor_docs||[];
+    if(kind!=='other')d.vendor_docs.forEach(p=>{if(p.vendor_id===v.id&&p.kind===kind)p.archived=true});
+    d.vendor_docs.push({id:uid(),created_at:new Date().toISOString(),archived:false,vendor_id:v.id,kind,path,file_name:name,content_type:type,expires:exp||null,source:'sub'});this.save(d)},
+  setZelle(z){const d=this.load();const v=d.vendors.find(x=>x.portal_token===TOKEN);v.zelle=z.trim()||null;this.save(d)},
   accept(id){const d=this.load();const j=d.jobs.find(x=>x.id===id);if(j&&j.status==='scheduled')j.status='accepted';this.save(d)},
   add(id,kind,path,pos,ex){const d=this.load();const j=d.jobs.find(x=>x.id===id);
     const d1=pos?distM(j.lat,j.lng,pos.lat,pos.lng):null,d2=ex?distM(j.lat,j.lng,ex.lat,ex.lng):null;const dd=[d1,d2].filter(x=>x!==null).sort((a,b)=>a-b)[0]??null;const ok=dd===null?null:dd<=200;
@@ -85,6 +100,59 @@ const Demo={
 };
 async function apiGet(){if(sb){const {data,error}=await sb.rpc('portal_get',{p_token:TOKEN});if(error)throw error;return data}return Demo.get()}
 async function apiAccept(id){if(sb){const {error}=await sb.rpc('portal_accept',{p_token:TOKEN,p_job:id});if(error)throw error}else Demo.accept(id)}
+
+/* papers: what a sub hands in before they get jobs */
+const PAPERS=[
+  {k:'photo_id',name:'Photo ID',help:'Front of your driver license or state ID',req:true},
+  {k:'w9',name:'W-9',help:'Signed IRS form W-9 (blank form at irs.gov/w9)',req:true},
+  {k:'workers_comp',name:"Workers' comp or exemption",help:"Your workers' comp certificate or Florida exemption certificate",req:true,exp:true},
+  {k:'insurance',name:'Insurance certificate',help:'Your insurance agent can email it to office@agradegutters.com instead',req:true,exp:true},
+  {k:'license',name:'License',help:'Only if you have a contractor or business license',req:false,exp:true}];
+const fmtD=d=>d?new Date(d.slice(0,10)+'T12:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):'';
+const lastPaper=k=>(DATA.papers||[]).filter(p=>p.kind===k).slice(-1)[0];
+function papersDone(){return PAPERS.filter(p=>p.req&&lastPaper(p.k)).length+(DATA.zelle?1:0)}
+const PAPERS_TOTAL=PAPERS.filter(p=>p.req).length+1;
+function papersHtml(setup){
+  const rows=PAPERS.map(p=>{const have=lastPaper(p.k);const expired=have&&have.expires&&have.expires<today();
+    return `<div class="paper"><div><div class="nm">${esc(p.name)}${p.req?'':' <span class="muted">(if you have one)</span>'}</div>
+      <div class="st">${have?(expired?`<span class="no">✗ Expired ${fmtD(have.expires)}. Add the new one.</span>`:`<span class="ok">✓ Sent ${fmtD(have.created_at)}${have.source==='owner'?' by A-Grade':''}</span>${have.expires?` <span class="muted">· expires ${fmtD(have.expires)}</span>`:''}`):`<span class="muted">${esc(p.help)}</span>`}</div>
+      ${p.exp?`<label class="exp">Expires <input type="date" id="exp-${p.k}" value="${esc(have&&!expired&&have.expires||'')}"></label>`:''}
+      <div id="pres-${p.k}"></div></div>
+      <label class="btn ${have&&!expired?'ghost':'y'} go">${have?'Replace':'Add'}<input type="file" accept="image/*,application/pdf" onchange="addPaper('${p.k}',this.files[0])"></label></div>`}).join('');
+  const done=papersDone();
+  return `<div class="card">
+    ${setup?`<h2>Finish your setup</h2><p class="muted" style="margin-top:0">Take a photo of each paper or pick a file. Once A-Grade has your insurance certificate and approves you, jobs show up here.</p>
+    <div class="bar"><div style="width:${Math.round(done/PAPERS_TOTAL*100)}%"></div></div><div class="muted">${done} of ${PAPERS_TOTAL} done</div>`:''}
+    ${rows}
+    <div class="paper" style="display:block"><div class="nm">Zelle for pay</div><div class="st muted">The phone number or email you get paid at by Zelle</div>
+      <div class="zel"><input id="zelle" inputmode="email" autocomplete="off" placeholder="Phone or email" value="${esc(DATA.zelle||'')}"><button class="btn ${DATA.zelle?'ghost':'y'}" onclick="saveZelle()">Save</button></div><div id="pres-zelle"></div></div>
+  </div>`;
+}
+function paperMsg(k,msg,cls){const el=document.getElementById('pres-'+k);if(el)el.innerHTML=`<div class="res ${cls}">${esc(msg)}</div>`}
+async function addPaper(kind,file){
+  if(!file)return;
+  const isPdf=file.type==='application/pdf'||/\.pdf$/i.test(file.name);
+  if(!isPdf&&!/^image\//.test(file.type||'image/')){paperMsg(kind,'Use a photo or a PDF.','bad');return}
+  if(isPdf&&file.size>15e6){paperMsg(kind,'That PDF is too big. Take a photo of it instead.','bad');return}
+  const exp=(document.getElementById('exp-'+kind)||{}).value||null;
+  paperMsg(kind,'Sending...','wait');
+  try{
+    const blob=isPdf?file:await shrinkPhoto(file,2400,.85);const ext=isPdf?'pdf':'jpg',type=isPdf?'application/pdf':'image/jpeg';
+    const name=(file.name||kind+'.'+ext).slice(0,200);
+    if(sb){
+      const path=`${DATA.papers_key}/${kind}-${uid()}.${ext}`;
+      const up=await sb.storage.from('sub-papers').upload(path,blob,{contentType:type,upsert:false});if(up.error)throw up.error;
+      const r=await sb.rpc('portal_add_paper',{p_token:TOKEN,p_kind:kind,p_path:path,p_name:name,p_type:type,p_expires:exp});if(r.error)throw r.error;
+    }else Demo.addPaper(kind,'demo/'+kind,name,type,exp);
+    await load();paperMsg(kind,'✓ Got it.','ok');
+  }catch(e){paperMsg(kind,'Could not send: '+e.message,'bad')}
+}
+async function saveZelle(){
+  const z=$('#zelle').value.trim();
+  if(z&&!/@/.test(z)&&z.replace(/\D/g,'').length<10){paperMsg('zelle','Enter a 10-digit phone number or an email.','bad');return}
+  try{if(sb){const {error}=await sb.rpc('portal_set_zelle',{p_token:TOKEN,p_zelle:z});if(error)throw error}else Demo.setZelle(z);
+    await load();paperMsg('zelle','✓ Saved.','ok')}catch(e){paperMsg('zelle','Could not save: '+e.message,'bad')}
+}
 
 /* photo helpers */
 function getPos(){return new Promise(res=>{if(!navigator.geolocation)return res(null);navigator.geolocation.getCurrentPosition(p=>res({lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy}),()=>res(null),{enableHighAccuracy:true,timeout:20000,maximumAge:30000})})}
@@ -114,7 +182,7 @@ async function load(){
   if(!TOKEN){$('#app').innerHTML=`<div class="card"><h2>A-Grade Jobs</h2><p>Open the link A-Grade Gutters texted you. It's your personal link to your jobs.</p></div>`;return}
   try{DATA=await apiGet()}catch(e){$('#app').innerHTML=`<div class="card"><h2>Can't load jobs</h2><p class="muted">${esc(e.message)}</p><button class="btn" onclick="load()">Try again</button></div>`;return}
   if(!DATA){$('#app').innerHTML=`<div class="card"><h2>Link not active</h2><p>This link isn't active. Text A-Grade Gutters at 321-890-5152 for a new one.</p></div>`;return}
-  render();
+  render();if(window._locf)window._locf();
 }
 function render(){
   $('#who').innerHTML=esc(DATA.name)+'<br><a style="color:#FFC629" href="#" onclick="load();return false">Refresh</a>';
@@ -137,8 +205,12 @@ function render(){
       ${p&&p.source==='owner'?`<div class="res ok">${esc(k)} photo: ✓ taken by A-Grade</div>`:p?`<div class="res ${p.passed?'ok':p.passed===false?'bad':'wait'}">${esc(k)} photo: ${p.passed?`✓ sent (${fmtDist(p.distance_m)} from the address)`:p.passed===false?`✗ taken ${fmtDist(p.distance_m)} from the address. Take it at the job.`:'sent, location not checked'}</div>`:''}`}).join(''):''}
     <div id="res-${j.id}">${RES[j.id]||''}</div>
     </div>`};
-  $('#app').innerHTML=(open.length?open.map(card).join(''):`<div class="card"><h2>No open jobs</h2><p class="muted">New jobs from A-Grade show up here.</p></div>`)+
+  const pending=(DATA.status||'pending')!=='active';
+  const expired=PAPERS.filter(p=>{const x=lastPaper(p.k);return x&&x.expires&&x.expires<today()});
+  $('#app').innerHTML=(pending?papersHtml(true):expired.length?`<div class="card"><div class="res bad">Expired: ${expired.map(p=>esc(p.name)).join(', ')}. Add the new one under My papers below to keep getting jobs.</div></div>`:'')+
+    (open.length?open.map(card).join(''):pending?'':`<div class="card"><h2>No open jobs</h2><p class="muted">New jobs from A-Grade show up here.</p></div>`)+
     (done.length?`<details><summary>Done (${done.length})</summary>${done.map(card).join('')}</details>`:'')+
+    (pending?'':`<details ${expired.length?'open':''}><summary>My papers</summary>${papersHtml(false)}</details>`)+
     `<p class="muted" style="text-align:center">Tip: add this page to your home screen.<br>iPhone: Share → Add to Home Screen. Android: ⋮ → Add to Home screen.</p>`;
 }
 async function accept(id){try{await apiAccept(id);await load()}catch(e){alertBox(id,e.message,'bad')}}
@@ -163,7 +235,7 @@ async function snap(id,kind,file,key){
     await load();
   }catch(e){alertBox(id,'Could not send: '+e.message,'bad')}
 }
-if(navigator.permissions)navigator.permissions.query({name:'geolocation'}).then(p=>{const f=()=>{$('#warn').innerHTML=p.state==='denied'?'<div class="warn">Location is blocked. Photos must include location. Turn it on in your phone settings for this browser.</div>':''};f();p.onchange=f}).catch(()=>{});
+if(navigator.permissions)navigator.permissions.query({name:'geolocation'}).then(p=>{const f=()=>{$('#warn').innerHTML=p.state==='denied'&&DATA&&DATA.status==='active'?'<div class="warn">Location is blocked. Photos must include location. Turn it on in your phone settings for this browser.</div>':''};window._locf=f;f();p.onchange=f}).catch(()=>{});
 load();
 </script>
 </body>
