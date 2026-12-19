@@ -295,8 +295,8 @@ function pie(){const st=OWNERS.map(o=>({o,...ownerStats(o)}));const tot=sum(st,s
 
 /* ---------- shell & routing ---------- */
 const SECTIONS=[['home','Home',[]],
- ['sales','Sales',[['leads','Leads'],['followups','Follow-ups'],['estimates','Estimates'],['clients','Clients']]],
- ['ops','Operations',[['jobs','Jobs'],['subs','Subcontractors'],['photos','Photos']]],
+ ['sales','Sales',[['leads','Leads'],['clients','Clients']]],
+ ['ops','Operations',[['jobs','Jobs'],['estimates','Estimates'],['subs','Subcontractors'],['photos','Photos']]],
  ['finance','Finance',[['invoices','Invoices'],['bills','Bills'],['money','Bank & Card'],['owners','Owners'],['reports','Reports']]]];
 const tabHref=k=>k==='leads'?'crm/':'#'+k;
 const secOf=a=>SECTIONS.find(([,,t])=>t.some(([k])=>k===a))||(a==='home'?SECTIONS[0]:null);
@@ -315,7 +315,7 @@ function route(){
   if(!MODE)return;
   const parts=(location.hash.slice(1)||'home').split('/');
   const p=parts[0];
-  const pages={home:pageHomeBlank,subs:()=>pageBills('subs'),estimates:()=>pageDocs('estimate'),invoices:()=>pageDocs('invoice'),clients:pageClients,bills:pageBills,money:pageMoney,owners:pageOwners,reports:pageReports,settings:pageSettings,doc:()=>pageDoc(parts[1],parts[2]),jobs:pageJobs,job:()=>pageJob(parts[1]),photos:pagePhotos,followups:pageFollowups};
+  const pages={home:pageHomeBlank,subs:()=>pageBills('subs'),estimates:()=>pageDocs('estimate'),invoices:()=>pageDocs('invoice'),clients:pageClients,bills:pageBills,money:pageMoney,owners:pageOwners,reports:pageReports,settings:pageSettings,doc:()=>pageDoc(parts[1],parts[2]),jobs:pageJobs,job:()=>pageJob(parts[1]),photos:pagePhotos,followups:pageClients,client:()=>pageClient(parts[1])};
   (pages[p]||pageHome)();
   window.scrollTo(0,0);
 }
@@ -372,9 +372,9 @@ function pageHome(){
   <div class="two">
    <div class="card"><h3>Needs attention</h3>
     ${subExpiringHtml(false)}
-    ${S.requests.filter(r=>r.status==='new').length?`<p><a href="#followups"><b>${S.requests.filter(r=>r.status==='new').length} new booking request${S.requests.filter(r=>r.status==='new').length===1?'':'s'}</b></a></p>`:''}
+    ${S.requests.filter(r=>r.status==='new').length?`<p><a href="#clients"><b>${S.requests.filter(r=>r.status==='new').length} new booking request${S.requests.filter(r=>r.status==='new').length===1?'':'s'}</b></a></p>`:''}
     ${S.documents.filter(d=>d.kind==='estimate'&&d.status==='approved'&&d.approved_at&&!S.jobs.some(j=>j.document_id===d.id)).map(d=>`<p><a href="#doc/${d.id}">Estimate #${d.number}</a> ${esc(clientName(d.client_id))}: <b>approved online, schedule the job</b></p>`).join('')}
-    ${followups().length?`<p><a href="#followups">${followups().length} message${followups().length===1?'':'s'} to send</a> (reminders, follow-ups, reviews)</p>`:''}
+    ${followups().length?`<p><a href="#clients">${followups().length} message${followups().length===1?'':'s'} to send</a> (reminders, follow-ups, reviews)</p>`:''}
     ${S.jobs.filter(j=>j.status==='submitted').map(j=>`<p><a href="#job/${j.id}">Job ${esc(clientName(j.client_id)||j.address)}</a>: <b>photos in, approve the sub</b></p>`).join('')}
     ${S.jobs.filter(j=>j.scheduled_date===today()).map(j=>`<p>Today: <a href="#job/${j.id}">${esc(clientName(j.client_id)||j.address)}</a> (${esc(byId('vendors',j.vendor_id)?.name||'no sub')})</p>`).join('')}
     ${unc?`<p><a href="#money">${unc} bank/card line${unc===1?'':'s'} to categorize</a></p>`:''}
@@ -601,15 +601,90 @@ function clientForm(c,after){
     async v=>{const r=c?await upd('clients',c.id,v):await ins('clients',v);after&&after(r)},
     c?`<button type="button" class="btn red" onclick="doArchive('clients','${c.id}','client')">Archive</button>`:'');
 }
+/* ---------- CLIENTS: every lead and customer, one page each ---------- */
+const estDay=c=>c.est_at?new Date(c.est_at).toLocaleDateString('en-CA'):'';
+const fmtTime=t=>new Date(t).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
+const fmtWhen=t=>new Date(t).toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric'})+' at '+fmtTime(t);
+const meName=()=>{const e=(USER?.email||'').toLowerCase();return e.startsWith('tim')?'Tim':e.startsWith('jacob')?'Jacob':''};
+const estConfirmMsg=c=>`Hi ${firstName(c)}, it's ${meName()?meName()+' with ':''}A-Grade Gutters. You're all set for your free estimate on ${fmtWhen(c.est_at)} at ${c.address||'your home'}. We'll text you when we're on the way. Need a different time? Just reply here.`;
+const estRemindMsg=c=>`Hi ${firstName(c)}, reminder from A-Grade Gutters: we'll see you tomorrow, ${fmtWhen(c.est_at)}, at ${c.address||'your home'} for your free estimate. Need a different time? Just reply here.`;
+const clientReqs=c=>S.requests.filter(r=>r.client_id===c.id).sort((a,b)=>(b.created_at||'').localeCompare(a.created_at||''));
+function clientStage(c){
+  const docs=S.documents.filter(d=>d.client_id===c.id),jobs=S.jobs.filter(j=>j.client_id===c.id&&j.status!=='canceled');
+  if(jobs.some(j=>['approved','paid'].includes(jobStatus(j))))return ['Customer','#2f8f4e','#fff'];
+  if(jobs.length)return ['Install scheduled','#10243E','#fff'];
+  if(docs.some(d=>d.kind==='estimate'&&d.status==='approved'))return ['Approved: schedule install','#FFC629','#10243E'];
+  if(docs.some(d=>d.kind==='estimate'&&d.status==='sent'))return ['Estimate sent','#EEF1F5','#10243E'];
+  if(c.est_at&&estDay(c)>=today())return ['Appointment set','#10243E','#fff'];
+  if(c.est_at)return ['Visited: make estimate','#FFC629','#10243E'];
+  if(clientReqs(c).some(r=>r.status==='new'))return ['New lead','#C4261D','#fff'];
+  return ['Lead','#EEF1F5','#10243E'];
+}
+const stagePill=c=>{const [l,bg,fg]=clientStage(c);return `<span class="pill" style="background:${bg};color:${fg};border-color:${bg}">${l}</span>`};
 function pageClients(){
   const q=(FILT.cq||'').toLowerCase();
-  const list=S.clients.filter(c=>!q||(c.name+' '+(c.phone||'')+' '+(c.address||'')).toLowerCase().includes(q)).sort((a,b)=>a.name.localeCompare(b.name));
-  shell('clients',`<div class="row between"><h1>Clients</h1><div class="row"><input placeholder="Search" value="${esc(FILT.cq||'')}" onchange="FILT.cq=this.value;route()"><button class="btn y" onclick="clientForm()">+ New client</button></div></div>
-  <div class="card scroll"><table><tr><th>Name</th><th>Phone</th><th>Email</th><th>Address</th><th class="r">Owes</th><th></th></tr>
+  const list=S.clients.filter(c=>!q||(c.name+' '+(c.phone||'')+' '+(c.address||'')).toLowerCase().includes(q));
+  const rank=c=>({'New lead':0,'Appointment set':1,'Visited: make estimate':2,'Approved: schedule install':3})[clientStage(c)[0]]??9;
+  list.sort((a,b)=>rank(a)-rank(b)||(rank(a)===1?(a.est_at||'').localeCompare(b.est_at||''):a.name.localeCompare(b.name)));
+  const fu=followups();
+  const approved=S.documents.filter(d=>d.kind==='estimate'&&d.status==='approved'&&!S.jobs.some(j=>j.document_id===d.id));
+  shell('clients',`<div class="row between"><h1>Clients</h1><div class="row"><input placeholder="Search" value="${esc(FILT.cq||'')}" onchange="FILT.cq=this.value;route()"><button class="btn ghost" onclick="copyText(bookLink())">Copy quote form link</button><button class="btn y" onclick="clientForm()">+ New client</button></div></div>
+  ${fu.length?`<div class="card" style="border-color:var(--yellow)"><h3>Messages to send</h3><p class="muted">Tap Text: your texting app opens with the message written. It's marked done when you tap. Skip marks it done without sending.</p>
+   ${fu.map((f,i)=>`<p><b>${f.kind}</b>: <a href="${f.href}">${f.what}</a> <button class="btn sm y" onclick="sendFU(${i},'text')" ${f.c.phone?'':'disabled'}>Text</button> <button class="btn sm ghost" onclick="sendFU(${i},'skip')">Skip</button></p>`).join('')}</div>`:''}
+  ${approved.length?`<div class="card" style="border-color:var(--green)"><h3>Approved estimates to schedule</h3>${approved.map(d=>`<p><a href="#client/${d.client_id}">${esc(clientName(d.client_id))}</a>: <a href="#doc/${d.id}">estimate #${d.number}</a> ${money(docTotals(d).total)} <button class="btn sm y" onclick="newJob(null,'${d.id}')">Schedule job</button></p>`).join('')}</div>`:''}
+  <div class="card scroll"><table><tr><th>Name</th><th>Stage</th><th>Appointment</th><th>Phone</th><th>Address</th><th class="r">Owes</th><th></th></tr>
   ${list.map(c=>{const owes=sum(S.documents.filter(d=>d.kind==='invoice'&&d.client_id===c.id&&['sent','partial','overdue'].includes(docStatus(d))),d=>docTotals(d).bal);
-   return `<tr><td class="click" onclick="clientForm(byId('clients','${c.id}'))"><b>${esc(c.name)}</b></td><td>${esc(c.phone||'')}</td><td>${esc(c.email||'')}</td><td>${esc(c.address||'')}</td><td class="r mono">${owes?money(owes):''}</td>
-   <td class="r"><a class="btn sm ghost" href="#doc/new-estimate/${c.id}">+ Estimate</a></td></tr>`}).join('')||'<tr><td colspan="6" class="muted">No clients yet.</td></tr>'}
+   return `<tr><td class="click" onclick="location.hash='client/${c.id}'"><b>${esc(c.name)}</b></td><td>${stagePill(c)}</td><td>${c.est_at&&estDay(c)>=today()?esc(fmtWhen(c.est_at)):''}</td><td>${c.phone?`<a href="tel:${esc(c.phone)}">${esc(c.phone)}</a>`:''}</td><td>${esc(c.address||'')}</td><td class="r mono">${owes?money(owes):''}</td>
+   <td class="r"><a class="btn sm ghost" href="#client/${c.id}">Open</a></td></tr>`}).join('')||'<tr><td colspan="7" class="muted">No clients yet.</td></tr>'}
   </table></div>`);
+}
+function pageClient(id){
+  const c=byId('clients',id);if(!c){location.hash='clients';return}
+  const docs=S.documents.filter(d=>d.client_id===id).sort((a,b)=>(b.doc_date||'').localeCompare(a.doc_date||''));
+  const jobs=S.jobs.filter(j=>j.client_id===id).sort((a,b)=>(b.scheduled_date||'').localeCompare(a.scheduled_date||''));
+  const reqs=clientReqs(c),fu=followups().map((f,i)=>({...f,i})).filter(f=>f.c&&f.c.id===id);
+  const upcoming=c.est_at&&estDay(c)>=today();
+  shell('clients',`<p><a href="#clients">‹ All clients</a></p>
+  <div class="row between"><div><h1 style="margin-bottom:6px">${esc(c.name)}</h1>${stagePill(c)}</div>
+   <div class="row"><button class="btn y" onclick="estAppt('${id}')">Estimate appointment</button><a class="btn ghost" href="#doc/new-estimate/${id}">+ Estimate</a><button class="btn ghost" onclick="newJob(null,null,'${id}')">+ Job</button><button class="btn ghost" onclick="clientForm(byId('clients','${id}'))">Edit</button></div></div>
+  <div class="card"><p>${c.phone?`<a href="tel:${esc(c.phone)}">${esc(c.phone)}</a> · <a href="${smsHref(c.phone,'')}">Text</a>`:'<span class="muted">No phone yet</span>'}${c.email?' · '+esc(c.email):''}</p>
+   <p>${c.address?`<a target="_blank" href="https://maps.google.com/?q=${encodeURIComponent(c.address)}">${esc(c.address)}</a>`:'<span class="muted">No address yet</span>'}</p>
+   ${c.notes?`<p class="muted">${esc(c.notes)}</p>`:''}</div>
+  ${c.est_at?`<div class="card" style="border-color:${upcoming?'var(--yellow)':'var(--line)'}"><h3>Estimate appointment</h3>
+    <p><b>${esc(fmtWhen(c.est_at))}</b>${c.est_note?' · '+esc(c.est_note):''}</p>
+    ${upcoming?`<p class="muted">${c.est_confirmed_at?'Confirmation texted '+fmtDate(c.est_confirmed_at.slice(0,10)):'<b class="neg">Confirmation not sent yet</b>'}${c.est_reminded_at?' · Reminder texted':''}</p>
+    <div class="row"><button class="btn y sm" onclick="estText('${id}','confirm')" ${c.phone?'':'disabled'}>Text confirmation</button><button class="btn ghost sm" onclick="estText('${id}','remind')" ${c.phone?'':'disabled'}>Text reminder</button><button class="btn ghost sm" onclick="estAppt('${id}')">Change</button></div>
+    <p class="muted" style="max-width:680px;margin-top:10px">Confirmation text: "${esc(estConfirmMsg(c))}"</p>`:`<p class="muted">Visit done. Next: <a href="#doc/new-estimate/${id}">make the estimate</a>.</p>`}</div>`:''}
+  ${fu.length?`<div class="card"><h3>Messages to send</h3>${fu.map(f=>`<p><b>${f.kind}</b>: ${f.what} <button class="btn sm y" onclick="sendFU(${f.i},'text')" ${c.phone?'':'disabled'}>Text</button> <button class="btn sm ghost" onclick="sendFU(${f.i},'skip')">Skip</button></p>`).join('')}</div>`:''}
+  <div class="two"><div class="card"><h3>Estimates and invoices</h3>${docs.map(d=>`<p><a href="#doc/${d.id}">${d.kind==='estimate'?'Estimate':'Invoice'} #${d.number}</a> · ${fmtDate(d.doc_date)} · ${money(docTotals(d).total)} · ${esc(docStatus(d))}</p>`).join('')||'<p class="muted">None yet.</p>'}</div>
+  <div class="card"><h3>Jobs</h3>${jobs.map(j=>`<p><a href="#job/${j.id}">${fmtDate(j.scheduled_date)||'Not scheduled'}</a> · ${esc(JOB_STATUS[jobStatus(j)]||'')} · ${esc(byId('vendors',j.vendor_id)?.name||'no sub yet')}</p>`).join('')||'<p class="muted">None yet.</p>'}</div></div>
+  ${reqs.length?`<div class="card"><h3>Where they came from</h3>${reqs.map(r=>`<p>${fmtDate((r.created_at||'').slice(0,10))} · ${esc(r.source||'')} · <span class="muted">${esc(r.message||'')}</span></p>`).join('')}</div>`:''}`);
+}
+function estAppt(id){
+  const c=byId('clients',id),t=c.est_at?new Date(c.est_at):null;
+  modal(`<h2>Estimate appointment</h2><p class="muted">${esc(c.name)} · ${esc(c.address||'no address yet')}</p>
+   <form onsubmit="return estSave(event,'${id}')">
+   <div class="two"><label class="f">Date<input type="date" id="ea_d" value="${t?t.toLocaleDateString('en-CA'):''}" required></label>
+   <label class="f">Time<input type="time" id="ea_t" value="${t?t.toTimeString().slice(0,5):'10:00'}" step="900" required></label></div>
+   ${c.address?'':'<label class="f">Address<input id="ea_a" required></label>'}
+   <label class="f">Note (gate code, dog, which side)<input id="ea_n" value="${esc(c.est_note||'')}"></label>
+   <div class="mact">${c.est_at?`<button type="button" class="btn red" onclick="estCancel('${id}')">Cancel appointment</button>`:''}<button type="button" class="btn ghost" onclick="closeModal()">Close</button><button class="btn">Save</button></div></form>`);
+  setTimeout(()=>$('#ea_d')?.focus(),30);
+}
+async function estSave(e,id){
+  e.preventDefault();const d=$('#ea_d').value,t=$('#ea_t').value;if(!d||!t)return false;
+  const patch={est_at:new Date(d+'T'+t).toISOString(),est_note:$('#ea_n').value.trim()||null,est_confirmed_at:null,est_reminded_at:null};
+  const a=$('#ea_a');if(a)patch.address=a.value.trim();
+  try{await upd('clients',id,patch);
+    for(const r of clientReqs(byId('clients',id)).filter(r=>r.status==='new'))await upd('requests',r.id,{status:'contacted'});
+    closeModal();route();toast('Saved. Tap Text confirmation to send it.')}catch(err){toast(err.message,true)}
+  return false;
+}
+async function estCancel(id){if(!confirm('Cancel this estimate appointment?'))return;try{await upd('clients',id,{est_at:null,est_confirmed_at:null,est_reminded_at:null});closeModal();route()}catch(e){toast(e.message,true)}}
+async function estText(id,kind){
+  const c=byId('clients',id);if(!c.phone){toast('No phone number for this client',true);return}
+  location.href=smsHref(c.phone,kind==='remind'?estRemindMsg(c):estConfirmMsg(c));
+  try{await upd('clients',id,{[kind==='remind'?'est_reminded_at':'est_confirmed_at']:new Date().toISOString()});setTimeout(route,400)}catch(e){toast(e.message,true)}
 }
 
 /* ---------- BILLS & VENDORS ---------- */
@@ -1087,8 +1162,10 @@ function pageJobs(){
     const js=jobs.filter(j=>j.scheduled_date===d);
     const inv=show.inv?S.documents.filter(x=>x.kind==='invoice'&&x.due_date===d&&['sent','partial','overdue'].includes(docStatus(x))):[];
     const bl=show.bills?S.bills.filter(b=>b.due_date===d&&b.status!=='paid'):[];
+    const ea=S.clients.filter(c=>c.est_at&&estDay(c)===d).sort((a,b)=>a.est_at.localeCompare(b.est_at));
     return `<div class="cal-d ${d.slice(0,7)!==ym?'out':''} ${d===today()?'today':''}" ondragover="event.preventDefault()" ondrop="dropJob(event,'${d}')" ondblclick="newJob('${d}')">
       <div class="cal-n">${+d.slice(8)}</div>
+      ${ea.map(c=>`<div class="cal-j" onclick="event.stopPropagation();location.hash='client/${c.id}'" style="border-left-color:#FFC629;background:#FFF6D6" title="Estimate appointment">${fmtTime(c.est_at)} Estimate<small>${esc(c.name)}</small></div>`).join('')}
       ${js.map(j=>{const s=jobStatus(j);return `<div class="cal-j" draggable="true" ondragstart="event.dataTransfer.setData('text',this.dataset.id)" data-id="${j.id}" onclick="location.hash='job/${j.id}'" style="border-left-color:${JOB_COLOR[s]}" title="${esc(JOB_STATUS[s])}">${esc(clientName(j.client_id)||j.address||'Job')}<small>${esc(byId('vendors',j.vendor_id)?.name||'no sub')}</small></div>`}).join('')}
       ${inv.map(x=>`<div class="cal-m" onclick="location.hash='doc/${x.id}'">$ Inv #${x.number} due ${money(docTotals(x).bal)}</div>`).join('')}
       ${bl.map(b=>`<div class="cal-m red" onclick="location.hash='bills'">Pay ${esc(byId('vendors',b.vendor_id)?.name||'')} ${money(b.amount)}</div>`).join('')}
@@ -1107,12 +1184,14 @@ function pageJobs(){
    <div class="row"><button class="btn ghost sm" onclick="FILT.ym=null;route()">Today</button><button class="btn ghost sm" onclick="FILT.ym='${shift(1)}';route()">Next ›</button></div></div>
   <div class="cal">${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>`<div class="cal-h">${d}</div>`).join('')}${days.map(cell).join('')}</div>
   <p class="muted">Drag a job to another day to reschedule. Double-click a day to add a job. ${Object.entries(JOB_STATUS).map(([k,l])=>`<span style="border-left:4px solid ${JOB_COLOR[k]};padding-left:4px;margin-left:8px">${l}</span>`).join('')}</p>
-  ${unsched.length?`<div class="card"><h3>Not scheduled yet</h3>${unsched.map(j=>`<div class="cal-j" draggable="true" ondragstart="event.dataTransfer.setData('text',this.dataset.id)" data-id="${j.id}" onclick="location.hash='job/${j.id}'" style="display:inline-block;margin:3px">${esc(clientName(j.client_id)||j.address||'Job')}</div>`).join('')}<p class="muted">Drag one onto a day to schedule it.</p></div>`:''}`);
+  ${unsched.length?`<div class="card"><h3>Not scheduled yet</h3>${unsched.map(j=>`<div class="cal-j" draggable="true" ondragstart="event.dataTransfer.setData('text',this.dataset.id)" data-id="${j.id}" onclick="location.hash='job/${j.id}'" style="display:inline-block;margin:3px">${esc(clientName(j.client_id)||j.address||'Job')}</div>`).join('')}<p class="muted">Drag one onto a day to schedule it.</p></div>`:''}
+  ${(()=>{const rv=S.jobs.filter(j=>j.repeat_months&&j.status!=='canceled'&&!j.next_job_id).sort((a,b)=>(a.scheduled_date||'').localeCompare(b.scheduled_date||''));
+    return rv.length?`<div class="card"><h3>Recurring visits</h3>${rv.map(j=>`<p><a href="#job/${j.id}">${esc(clientName(j.client_id)||j.address)}</a>: next ${fmtDate(j.scheduled_date)||'not scheduled'} · every ${j.repeat_months} months</p>`).join('')}</div>`:''})()}`);
 }
 async function dropJob(e,d){e.preventDefault();const id=e.dataTransfer.getData('text');if(!id)return;try{await upd('jobs',id,{scheduled_date:d});toast('Moved to '+fmtDate(d));route()}catch(err){toast(err.message,true)}}
-async function newJob(date,fromDoc){
+async function newJob(date,fromDoc,clientId){
   const d=fromDoc?byId('documents',fromDoc):null;
-  const c=d?byId('clients',d.client_id):null;
+  const c=d?byId('clients',d.client_id):clientId?byId('clients',clientId):null;
   try{
     const j=await ins('jobs',{scheduled_date:date||null,client_id:c?.id||null,document_id:d?.id||null,address:d?.job_address||c?.address||'',status:'scheduled',sub_price:0,
       scope:d?(d.items||[]).map(i=>`${num(i.qty)} ${i.unit||''} ${i.desc}`.replace(/\s+/g,' ').trim()).join('\n'):'',
@@ -1285,6 +1364,9 @@ async function downloadPhoto(pid){const p=byId('photos',pid),u=(await photoUrls(
 const daysAgo=iso=>iso?(Date.now()-new Date(iso).getTime())/864e5:999;
 function followups(){
   const out=[],tmr=addDays(today(),1);
+  S.clients.filter(c=>c.est_at&&!c.est_reminded_at&&estDay(c)===tmr).forEach(c=>{
+    out.push({kind:'Appointment reminder',t:'clients',id:c.id,f:'est_reminded_at',c,what:`${esc(c.name)}: estimate tomorrow, ${fmtWhen(c.est_at)}`,href:'#client/'+c.id,
+      subj:'A-Grade Gutters: see you tomorrow',msg:estRemindMsg(c)})});
   S.jobs.filter(j=>j.scheduled_date&&j.scheduled_date>=today()&&j.scheduled_date<=tmr&&!j.reminder_sent_at&&!['approved','canceled'].includes(j.status)&&byId('clients',j.client_id)).forEach(j=>{
     const c=byId('clients',j.client_id);const day=j.scheduled_date===today()?'today':'tomorrow';
     out.push({kind:'Visit reminder',t:'jobs',id:j.id,f:'reminder_sent_at',c,what:`${esc(c.name)}: job ${day} at ${esc(j.address||'')}`,href:'#job/'+j.id,
