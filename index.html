@@ -661,7 +661,7 @@ function pageClient(id){
   <div class="two"><div class="card"><h3>Estimates and invoices</h3>${docs.map(d=>`<p><a href="#doc/${d.id}">${d.kind==='estimate'?'Estimate':'Invoice'} #${d.number}</a> · ${fmtDate(d.doc_date)} · ${money(docTotals(d).total)} · ${esc(docStatus(d))}</p>`).join('')||'<p class="muted">None yet.</p>'}</div>
   <div class="card"><h3>Jobs</h3>${jobs.map(j=>`<p><a href="#job/${j.id}">${fmtDate(j.scheduled_date)||'Not scheduled'}</a> · ${esc(JOB_STATUS[jobStatus(j)]||'')} · ${esc(byId('vendors',j.vendor_id)?.name||'no sub yet')}</p>`).join('')||'<p class="muted">None yet.</p>'}</div></div>
   <div class="card"><div class="row between"><h3 style="margin:0">Gutter drawing</h3><a class="btn ${c.drawing?'ghost':'y'} sm" href="#draw/${id}">${c.drawing?'Edit drawing':'Draw gutters'}</a></div>
-   ${c.drawing&&c.drawing.c?`<div style="max-width:640px;margin-top:10px">${AGBDraw.html(c.drawing)}</div>`:'<p class="muted">Draw the gutters and downspouts on the aerial photo. It shows on the estimate.</p>'}</div>
+   ${c.drawing&&c.drawing.c?`<div style="margin-top:10px">${AGBDraw.html(c.drawing)}</div>`:'<p class="muted">Draw the gutters and downspouts on the aerial photo. It shows on the estimate.</p>'}</div>
   ${reqs.length?`<div class="card"><h3>Where they came from</h3>${reqs.map(r=>`<p>${fmtDate((r.created_at||'').slice(0,10))} · ${esc(r.source||'')} · <span class="muted">${esc(r.message||'')}</span></p>`).join('')}</div>`:''}`);
 }
 /* ---------- GUTTER DRAWING: tap to draw gutter runs and downspouts on the aerial photo ---------- */
@@ -669,7 +669,7 @@ let DR=null;
 async function pageDraw(id){
   const c=byId('clients',id);if(!c){location.hash='clients';return}
   if(!DR||DR.id!==id){
-    DR={id,d:c.drawing&&c.drawing.c?JSON.parse(JSON.stringify(c.drawing)):null,mode:'gutter',cur:null,hist:[]};
+    DR={id,d:c.drawing&&c.drawing.c?AGBDraw.norm(JSON.parse(JSON.stringify(c.drawing))):null,mode:'gutter',cur:null,hist:[]};
   }
   shell('clients',`<p><a href="#client/${id}">‹ ${esc(c.name)}</a></p>
   <div class="row between"><h1 style="margin:0">Gutter drawing</h1><div class="row"><button class="btn ghost" onclick="drawUndo()">Undo</button><button class="btn y" onclick="drawSave()">Save</button></div></div>
@@ -678,38 +678,56 @@ async function pageDraw(id){
   if(!DR.d){
     const g=c.address?await AGBDraw.geocode(c.address):null;
     if(!g){$('#drMain').innerHTML=`<div class="card"><p>Couldn't find that address on the map. Check the client's address, or type a nearby address:</p><div class="row"><input id="drAddr" style="flex:1" value="${esc(c.address||'')}"><button class="btn y" onclick="drawFind()">Find</button></div></div>`;return}
-    DR.d={c:g.c,z:g.z,lines:[],spouts:[]};
+    DR.d={c:g.c,z:g.z,w:g.w,h:g.h,lines:[],spouts:[]};
   }
   drawUI();
 }
-async function drawFind(){const g=await AGBDraw.geocode($('#drAddr').value);if(!g){toast('Still not found',true);return}DR.d={c:g.c,z:g.z,lines:[],spouts:[]};drawUI()}
+async function drawFind(){const g=await AGBDraw.geocode($('#drAddr').value);if(!g){toast('Still not found',true);return}DR.d={c:g.c,z:g.z,w:g.w,h:g.h,lines:[],spouts:[]};drawUI()}
 function drawUI(){
-  const m=DR.mode,b=(k,l)=>`<button class="btn ${m===k?'y':'ghost'}" onclick="drawMode('${k}')">${l}</button>`;
-  $('#drMain').innerHTML=`<div class="row" style="margin-bottom:8px">${b('gutter','Gutter')}${b('spout','Downspout')}${b('erase','Erase')}
+  const m=DR.mode,K=AGBDraw.KINDS,w=AGBDraw.fw(DR.d),h=AGBDraw.fh(DR.d);
+  const b=(k,l,col)=>`<button class="btn ${m===k?'y':'ghost'}" onclick="drawMode('${k}')">${col?`<span style="display:inline-block;width:14px;height:6px;background:${col};border:1px solid #10243E;margin-right:6px;vertical-align:middle"></span>`:''}${l}</button>`;
+  $('#drMain').innerHTML=`<div class="row" style="margin-bottom:8px">${b('gutter','Gutter',K.gutter.color)}${b('fascia','Fascia',K.fascia.color)}${b('soffit','Soffit',K.soffit.color)}${b('spout','Downspout',AGBDraw.SPOUT)}${b('erase','Erase')}
+    <button class="btn" onclick="drawNew()" title="Start a separate run">+ New run</button>
     <span style="flex:1"></span><button class="btn ghost" onclick="drawZoom(-1)" aria-label="Zoom out">−</button><button class="btn ghost" onclick="drawZoom(1)" aria-label="Zoom in">+</button></div>
-   <div id="drStage" style="position:relative;aspect-ratio:4/3;max-width:1000px;background:#1b2a3d;border-radius:6px;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none">
+   <div id="drStage" style="position:relative;aspect-ratio:${w}/${h};width:100%;background:#1b2a3d;border-radius:6px;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none">
     <div id="drPan" style="position:absolute;inset:0"><img id="drImg" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none" draggable="false">
-    <svg id="drSvg" viewBox="0 0 640 480" style="position:absolute;inset:0;width:100%;height:100%"></svg></div></div>
-   <div class="row between" style="margin-top:8px;max-width:1000px"><b id="drTot"></b><span>${DR.cur!=null?'<button class="btn y" onclick="drawEnd()">Finish this run</button>':''} <button class="btn ghost sm" onclick="drawClear()">Clear all</button></span></div>
-   <p class="muted">Gutter: tap each corner along the roof edge, then tap Finish this run. Downspout: tap where it goes. Erase: tap a run or downspout. Drag to move the photo.</p>`;
-  drawBg();drawSvg();drawHook();
+    <svg id="drSvg" viewBox="0 0 ${w} ${h}" style="position:absolute;inset:0;width:100%;height:100%"></svg></div></div>
+   <div class="row between" style="margin-top:8px"><b id="drTot"></b><button class="btn ghost sm" onclick="drawClear()">Clear all</button></div>
+   <p class="muted">Pick Gutter, Fascia or Soffit, then tap each corner. Tap <b>+ New run</b> to start a separate run (front and back without sides). Drag any point or downspout to move it. Drag the photo to move the view. Erase: tap a run or downspout.</p>`;
+  drawBg();drawSvg();drawHook();drawFit();
 }
+function drawFit(){const st=$('#drStage');if(!st)return;const w=AGBDraw.fw(DR.d),h=AGBDraw.fh(DR.d),top=st.getBoundingClientRect().top+window.scrollY,avail=Math.max(240,window.innerHeight-top-90);
+  st.style.width=Math.min(st.parentElement.clientWidth,avail*w/h)+'px'}
+window.addEventListener('resize',()=>{if(location.hash.startsWith('#draw/'))drawFit()});
 function drawBg(){const img=$('#drImg'),src=AGBDraw.bg(DR.d);let tries=0;if(img.src===src){img.style.cssText=AGBDraw.imgCss(DR.d)+';pointer-events:none';$('#drPan').style.transform='';drawSvg();return}img.onload=()=>{img.style.cssText=AGBDraw.imgCss(DR.d)+';pointer-events:none';$('#drPan').style.transform='';drawSvg()};img.onerror=()=>{if(++tries<3)setTimeout(()=>img.src=src+'&r='+tries,800)};img.src=src}
-function drawSvg(){const s=$('#drSvg');if(!s)return;s.innerHTML=AGBDraw.overlay(DR.d,{edit:true,cur:DR.cur});const t=AGBDraw.totals(DR.d);$('#drTot').textContent=`Gutters: ${t.ft} ft · Downspouts: ${t.spouts}`}
-function drawSnap(){DR.hist.push(JSON.stringify({d:DR.d,cur:DR.cur}));if(DR.hist.length>60)DR.hist.shift()}
+function drawSvg(){const s=$('#drSvg');if(!s)return;s.innerHTML=AGBDraw.overlay(DR.d,{edit:true,cur:DR.cur});$('#drTot').innerHTML=AGBDraw.legend(DR.d)||'Nothing drawn yet'}
+function drawSnap(){DR.hist.push(JSON.stringify({d:DR.d,cur:DR.cur}));if(DR.hist.length>80)DR.hist.shift()}
 function drawUndo(){const h=DR.hist.pop();if(!h)return;const o=JSON.parse(h);DR.d=o.d;DR.cur=o.cur;drawUI()}
-function drawMode(k){drawEnd(true);DR.mode=k;drawUI()}
-function drawEnd(quiet){if(DR.cur!=null){const l=DR.d.lines[DR.cur];if(l&&l.length<2)DR.d.lines.splice(DR.cur,1);DR.cur=null}if(!quiet)drawUI()}
+function drawEnd(){if(DR.cur!=null){const r=DR.d.lines[DR.cur];if(r&&r.p.length<2)DR.d.lines.splice(DR.cur,1);DR.cur=null}}
+function drawMode(k){drawEnd();DR.mode=k;drawUI()}
+function drawNew(){drawEnd();if(!['gutter','fascia','soffit'].includes(DR.mode))DR.mode='gutter';drawUI();toast('Tap the first corner of the new run')}
 function drawClear(){if(!confirm('Clear the whole drawing?'))return;drawSnap();DR.d.lines=[];DR.d.spouts=[];DR.cur=null;drawUI()}
 function drawZoom(k){const z=Math.max(17,Math.min(AGBDraw.maxZ(),Math.round((DR.d.z+k*.5)*2)/2));if(z===DR.d.z)return;DR.d.z=z;drawBg();drawSvg()}
+function drawHit(x,y){
+  const d=DR.d,P=p=>AGBDraw.toPx(d,p);let best=null,bd=16;
+  d.spouts.forEach((p,i)=>{const q=P(p),e=Math.hypot(q[0]-x,q[1]-y);if(e<bd){bd=e;best={s:i}}});
+  d.lines.forEach((r,i)=>r.p.forEach((p,j)=>{const q=P(p),e=Math.hypot(q[0]-x,q[1]-y);if(e<bd){bd=e;best={l:i,j}}}));
+  return best;
+}
 function drawHook(){
   const st=$('#drStage');let down=null;
-  const pt=e=>{const r=st.getBoundingClientRect();return [(e.clientX-r.left)*640/r.width,(e.clientY-r.top)*480/r.height,r]};
-  st.onpointerdown=e=>{st.setPointerCapture(e.pointerId);down={x:e.clientX,y:e.clientY,moved:false}};
-  st.onpointermove=e=>{if(!down)return;const dx=e.clientX-down.x,dy=e.clientY-down.y;if(Math.hypot(dx,dy)>8)down.moved=true;if(down.moved)$('#drPan').style.transform=`translate(${dx}px,${dy}px)`};
+  const W=AGBDraw.fw(DR.d),H=AGBDraw.fh(DR.d);
+  const pt=e=>{const r=st.getBoundingClientRect();return [(e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height]};
+  st.onpointerdown=e=>{st.setPointerCapture(e.pointerId);const [x,y]=pt(e);
+    down={x:e.clientX,y:e.clientY,moved:false,hit:DR.mode==='erase'?null:drawHit(x,y),snapped:false}};
+  st.onpointermove=e=>{if(!down)return;const dx=e.clientX-down.x,dy=e.clientY-down.y;if(Math.hypot(dx,dy)>6)down.moved=true;if(!down.moved)return;
+    if(down.hit){if(!down.snapped){drawSnap();down.snapped=true}const [x,y]=pt(e),ll=AGBDraw.toLL(DR.d,x,y),h=down.hit;
+      if(h.s!=null)DR.d.spouts[h.s]=ll;else DR.d.lines[h.l].p[h.j]=ll;drawSvg();return}
+    $('#drPan').style.transform=`translate(${dx}px,${dy}px)`};
   st.onpointerup=e=>{if(!down)return;const d0=down;down=null;
-    if(d0.moved){const r=st.getBoundingClientRect(),dx=(e.clientX-d0.x)*640/r.width,dy=(e.clientY-d0.y)*480/r.height;
-      DR.d.c=AGBDraw.toLL(DR.d,320-dx,240-dy);drawBg();return}
+    if(d0.moved&&d0.hit){drawSvg();return}
+    if(d0.moved){const r=st.getBoundingClientRect(),dx=(e.clientX-d0.x)*W/r.width,dy=(e.clientY-d0.y)*H/r.height;
+      DR.d.c=AGBDraw.toLL(DR.d,W/2-dx,H/2-dy);drawBg();return}
     const [x,y]=pt(e);drawTap(x,y)};
   st.onpointercancel=()=>{down=null;$('#drPan').style.transform=''};
 }
@@ -717,20 +735,22 @@ function drawTap(x,y){
   const d=DR.d,P=p=>AGBDraw.toPx(d,p);
   if(DR.mode==='erase'){
     let hit=d.spouts.findIndex(p=>{const q=P(p);return Math.hypot(q[0]-x,q[1]-y)<14});
-    if(hit>=0){drawSnap();d.spouts.splice(hit,1);DR.cur=null;drawSvg();return}
+    if(hit>=0){drawSnap();d.spouts.splice(hit,1);drawSvg();return}
     const segD=(a,b)=>{const vx=b[0]-a[0],vy=b[1]-a[1],L=vx*vx+vy*vy||1,t=Math.max(0,Math.min(1,((x-a[0])*vx+(y-a[1])*vy)/L));return Math.hypot(a[0]+t*vx-x,a[1]+t*vy-y)};
-    hit=d.lines.findIndex(l=>{const q=l.map(P);return q.some((p,i)=>i&&segD(q[i-1],p)<12)});
-    if(hit>=0){drawSnap();d.lines.splice(hit,1);DR.cur=null;drawUI()}
+    hit=d.lines.findIndex(r=>{const q=r.p.map(P);return q.some((p,i)=>i&&segD(q[i-1],p)<12)});
+    if(hit>=0){drawSnap();d.lines.splice(hit,1);DR.cur=null;drawSvg()}
     return;
   }
   let ll=AGBDraw.toLL(d,x,y);
-  for(const l of d.lines)for(const p of l){const q=P(p);if(Math.hypot(q[0]-x,q[1]-y)<12){ll=p.slice();break}}
+  for(const r of d.lines)for(const p of r.p){const q=P(p);if(Math.hypot(q[0]-x,q[1]-y)<12){ll=p.slice();break}}
   drawSnap();
   if(DR.mode==='spout'){d.spouts.push(ll);drawSvg();return}
-  if(DR.cur==null){d.lines.push([ll]);DR.cur=d.lines.length-1;drawUI()}else{d.lines[DR.cur].push(ll);drawSvg()}
+  const cur=DR.cur!=null?d.lines[DR.cur]:null;
+  if(!cur||cur.t!==DR.mode){drawEnd();d.lines.push({t:DR.mode,p:[ll]});DR.cur=d.lines.length-1}else cur.p.push(ll);
+  drawSvg();
 }
 async function drawSave(){
-  drawEnd(true);
+  drawEnd();
   const d=DR.d;if(!d){toast('Nothing to save',true);return}
   try{await upd('clients',DR.id,{drawing:(d.lines.length||d.spouts.length)?d:null});const id=DR.id;DR=null;toast('Drawing saved');location.hash='client/'+id}catch(e){toast(e.message,true)}
 }

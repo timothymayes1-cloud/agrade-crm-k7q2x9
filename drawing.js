@@ -1,5 +1,5 @@
 /* A-Grade gutter drawings: an aerial photo of the house with gutter runs and downspouts drawn on it.
-   A drawing is saved as {c:[lat,lng], z:zoom, lines:[[[lat,lng],...],...], spouts:[[lat,lng],...]}.
+   A drawing is saved as {c:[lat,lng], z:zoom, lines:[{t:'gutter'|'fascia'|'soffit',p:[[lat,lng],...]},...], spouts:[[lat,lng],...]}.
    The photo frame is always 640x480 units; points are stored as map coordinates so the lengths are real feet. */
 (function(){
   const R=20037508.34, W=640, H=480;
@@ -7,47 +7,59 @@
   const mx=lng=>lng*R/180, my=lat=>Math.log(Math.tan((90+lat)*Math.PI/360))*R/Math.PI;
   const lngOf=x=>x*180/R, latOf=y=>Math.atan(Math.exp(y*Math.PI/R))*360/Math.PI-90;
   const res=z=>2*R/(256*Math.pow(2,z));
-  function toPx(d,p){const r=res(d.z);return [W/2+(mx(p[1])-mx(d.c[1]))/r, H/2-(my(p[0])-my(d.c[0]))/r]}
-  function toLL(d,x,y){const r=res(d.z);return [latOf(my(d.c[0])-(y-H/2)*r), lngOf(mx(d.c[1])+(x-W/2)*r)]}
+  const fw=d=>d.w||W, fh=d=>d.h||H;
+  function toPx(d,p){const r=res(d.z);return [fw(d)/2+(mx(p[1])-mx(d.c[1]))/r, fh(d)/2-(my(p[0])-my(d.c[0]))/r]}
+  function toLL(d,x,y){const r=res(d.z);return [latOf(my(d.c[0])-(y-fh(d)/2)*r), lngOf(mx(d.c[1])+(x-fw(d)/2)*r)]}
   function feet(a,b){const t=Math.PI/180,dl=(b[0]-a[0])*t,dg=(b[1]-a[1])*t,
     h=Math.sin(dl/2)**2+Math.cos(a[0]*t)*Math.cos(b[0]*t)*Math.sin(dg/2)**2;return 2*6371008.8*Math.asin(Math.sqrt(h))*3.28084}
   const runFt=l=>l.slice(1).reduce((s,p,i)=>s+feet(l[i],p),0);
-  function totals(d){d=d||{};const ft=(d.lines||[]).reduce((s,l)=>s+runFt(l),0);return {ft:Math.round(ft),spouts:(d.spouts||[]).length,runs:(d.lines||[]).length}}
+  /* Line types. Old drawings saved a run as a bare list of points: those are gutters. */
+  const KINDS={gutter:{name:'Gutters',color:'#FFC629',text:'#10243E'},fascia:{name:'Fascia',color:'#4FA3F7',text:'#10243E'},soffit:{name:'Soffit',color:'#3FBF6A',text:'#10243E'}};
+  const SPOUT='#C4261D';
+  const runOf=l=>Array.isArray(l)?{t:'gutter',p:l}:l;
+  function norm(d){if(d&&d.lines)d.lines=d.lines.map(runOf);return d}
+  function totals(d){d=d||{};const out={spouts:(d.spouts||[]).length,runs:(d.lines||[]).length};
+    for(const k in KINDS)out[k]=0;(d.lines||[]).map(runOf).forEach(r=>out[r.t]=(out[r.t]||0)+runFt(r.p));
+    for(const k in KINDS)out[k]=Math.round(out[k]);out.ft=out.gutter;return out}
   const zi=d=>Math.min(Math.floor(d.z+1e-9),key()?21:20);
   const scl=d=>Math.pow(2,d.z-zi(d));
   const imgCss=d=>{const s=scl(d)*100;return `position:absolute;left:50%;top:50%;width:${s}%;height:${s}%;transform:translate(-50%,-50%);max-width:none;display:block`};
   function bg(d){
     const k=key();
-    if(k)return `https://maps.googleapis.com/maps/api/staticmap?center=${d.c[0].toFixed(7)},${d.c[1].toFixed(7)}&zoom=${zi(d)}&size=${W}x${H}&scale=2&maptype=satellite&key=${encodeURIComponent(k)}`;
-    const r=res(zi(d)),x=mx(d.c[1]),y=my(d.c[0]);
-    return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=${x-W/2*r},${y-H/2*r},${x+W/2*r},${y+H/2*r}&bboxSR=3857&imageSR=3857&size=${W},${H}&format=jpg&f=image`;
+    if(k)return `https://maps.googleapis.com/maps/api/staticmap?center=${d.c[0].toFixed(7)},${d.c[1].toFixed(7)}&zoom=${zi(d)}&size=${Math.round(fw(d))}x${Math.round(fh(d))}&scale=2&maptype=satellite&key=${encodeURIComponent(k)}`;
+    const r=res(zi(d)),x=mx(d.c[1]),y=my(d.c[0]),w=fw(d),h=fh(d);
+    return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=${x-w/2*r},${y-h/2*r},${x+w/2*r},${y+h/2*r}&bboxSR=3857&imageSR=3857&size=${Math.round(w)},${Math.round(h)}&format=jpg&f=image`;
   }
   function overlay(d,o){
     o=o||{};let s='';
-    (d.lines||[]).forEach((l,i)=>{
-      const pts=l.map(p=>toPx(d,p));if(!pts.length)return;
+    (d.lines||[]).map(runOf).forEach((r,i)=>{
+      const K=KINDS[r.t]||KINDS.gutter,pts=r.p.map(p=>toPx(d,p));if(!pts.length)return;
       const P=pts.map(p=>p.join(',')).join(' '),cur=o.cur===i;
-      s+=`<polyline points="${P}" fill="none" stroke="#10243E" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" opacity=".8"/>`+
-         `<polyline points="${P}" fill="none" stroke="${cur?'#ffffff':'#FFC629'}" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>`;
-      if(o.edit)pts.forEach(p=>s+=`<circle cx="${p[0]}" cy="${p[1]}" r="4" fill="#fff" stroke="#10243E" stroke-width="1.5"/>`);
+      s+=`<polyline points="${P}" fill="none" stroke="#10243E" stroke-width="${cur?10:8}" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/>`+
+         `<polyline points="${P}" fill="none" stroke="${K.color}" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"${cur?' stroke-dasharray="10 5"':''}/>`;
       if(pts.length>1){
         let bi=0,bl=-1;for(let k=1;k<pts.length;k++){const L=Math.hypot(pts[k][0]-pts[k-1][0],pts[k][1]-pts[k-1][1]);if(L>bl){bl=L;bi=k}}
-        const a=pts[bi-1],b=pts[bi],cx=(a[0]+b[0])/2,cy=(a[1]+b[1])/2,t=Math.round(runFt(l))+' ft',w=t.length*7+10;
-        s+=`<g><rect x="${cx-w/2}" y="${cy-20}" width="${w}" height="16" rx="3" fill="#10243E"/><text x="${cx}" y="${cy-8.5}" text-anchor="middle" font-family="Barlow,Arial,sans-serif" font-size="11.5" font-weight="700" fill="#FFC629">${t}</text></g>`;
+        const a=pts[bi-1],b=pts[bi],cx=(a[0]+b[0])/2,cy=(a[1]+b[1])/2,t=Math.round(runFt(r.p))+' ft',w=t.length*7+10;
+        s+=`<g><rect x="${cx-w/2}" y="${cy-20}" width="${w}" height="16" rx="3" fill="${K.color}" stroke="#10243E"/><text x="${cx}" y="${cy-8.5}" text-anchor="middle" font-family="Barlow,Arial,sans-serif" font-size="11.5" font-weight="700" fill="${K.text}">${t}</text></g>`;
       }
+      if(o.edit)pts.forEach(p=>s+=`<circle cx="${p[0]}" cy="${p[1]}" r="${cur?6:5}" fill="#fff" stroke="#10243E" stroke-width="1.5"/>`);
     });
     (d.spouts||[]).forEach((p,i)=>{const q=toPx(d,p);
-      s+=`<circle cx="${q[0]}" cy="${q[1]}" r="8" fill="#C4261D" stroke="#fff" stroke-width="2"/><text x="${q[0]}" y="${q[1]+3.8}" text-anchor="middle" font-family="Barlow,Arial,sans-serif" font-size="10" font-weight="700" fill="#fff">${i+1}</text>`});
+      s+=`<circle cx="${q[0]}" cy="${q[1]}" r="8" fill="${SPOUT}" stroke="#fff" stroke-width="2"/><text x="${q[0]}" y="${q[1]+3.8}" text-anchor="middle" font-family="Barlow,Arial,sans-serif" font-size="10" font-weight="700" fill="#fff">${i+1}</text>`});
     return s;
   }
   function credit(){return key()?'':'<span style="position:absolute;right:4px;bottom:2px;font:10px Arial;color:#fff;text-shadow:0 0 2px #000">Imagery: Esri, Maxar</span>'}
+  function legend(d){const t=totals(d),sw=c=>`<span style="display:inline-block;width:18px;height:6px;background:${c};border:1px solid #10243E;vertical-align:middle"></span>`;
+    const parts=Object.entries(KINDS).filter(([k])=>t[k]).map(([k,K])=>`${sw(K.color)} ${K.name}: ${t[k]} ft`);
+    if(t.spouts)parts.push(`<span style="display:inline-block;width:11px;height:11px;border-radius:50%;background:${SPOUT};vertical-align:middle"></span> Downspouts: ${t.spouts}`);
+    return parts.join(' &nbsp; ')}
   function html(d,o){
     if(!d||!d.c)return '';
-    const t=totals(d);
-    return `<div class="agb-gd" style="position:relative;aspect-ratio:4/3;width:100%;background:#1b2a3d;border-radius:6px;overflow:hidden">
+    const w=fw(d),h=fh(d);
+    return `<div class="agb-gd" style="position:relative;aspect-ratio:${w}/${h};width:min(100%,calc(${(o&&o.vh)||75}vh*${(w/h).toFixed(4)}));background:#1b2a3d;border-radius:6px;overflow:hidden">
       <img src="${bg(d)}" alt="Aerial view of the house" style="${imgCss(d)}">
-      <svg viewBox="0 0 ${W} ${H}" style="position:absolute;inset:0;width:100%;height:100%">${overlay(d,o)}</svg>${credit()}</div>
-      ${o&&o.noTotals?'':`<p style="margin:6px 0 0;font-weight:700"><span style="display:inline-block;width:18px;height:5px;background:#FFC629;border:1px solid #10243E;vertical-align:middle"></span> Gutters: ${t.ft} ft &nbsp; <span style="display:inline-block;width:11px;height:11px;border-radius:50%;background:#C4261D;vertical-align:middle"></span> Downspouts: ${t.spouts}</p>`}`;
+      <svg viewBox="0 0 ${w} ${h}" style="position:absolute;inset:0;width:100%;height:100%">${overlay(d,o)}</svg>${credit()}</div>
+      ${o&&o.noTotals?'':`<p style="margin:6px 0 0;font-weight:700">${legend(d)}</p>`}`;
   }
   let cbn=0;
   /* Brevard County lots: center on the middle of the actual lot from the county parcel map */
@@ -64,8 +76,8 @@
       const up=String(addr).toUpperCase(),g=f.find(x=>up.includes(String(x.attributes.CITY||'~')))||f[0];
       const ring=g.geometry.rings[0].slice(0,-1);
       const la=ring.map(p=>p[1]),lo=ring.map(p=>p[0]),n0=Math.min(...la),n1=Math.max(...la),e0=Math.min(...lo),e1=Math.max(...lo);
-      const hz=Math.log2(2*R*H/(256*(my(n1)-my(n0)))),wz=Math.log2(2*R*W/(256*(mx(e1)-mx(e0))));
-      return {c:[(n0+n1)/2,(e0+e1)/2],z:Math.floor(Math.min(hz,wz,22)*100)/100};
+      const bw=mx(e1)-mx(e0),bh=my(n1)-my(n0),k=640/Math.max(bw,bh),w=Math.round(bw*k),h=Math.round(bh*k);
+      return {c:[(n0+n1)/2,(e0+e1)/2],z:Math.log2(2*R*Math.max(w,h)/(256*Math.max(bw,bh))),w,h};
     }catch(e){return null}
   }
   async function geocode(addr){
@@ -83,5 +95,5 @@
       s.src=`https://geocoding.geo.census.gov/geocoder/locations/onelineaddress?address=${encodeURIComponent(addr)}&benchmark=Public_AR_Current&format=jsonp&callback=${cb}`;
       document.head.appendChild(s)});
   }
-  window.AGBDraw={maxZ:()=>22,imgCss,W,H,toPx,toLL,feet,runFt,totals,bg,overlay,html,geocode};
+  window.AGBDraw={fw,fh,maxZ:()=>23,imgCss,KINDS,SPOUT,norm,legend,W,H,toPx,toLL,feet,runFt,totals,bg,overlay,html,geocode};
 })();
