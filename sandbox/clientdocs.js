@@ -8,7 +8,8 @@
   const li = a => '<ul style="margin:6px 0 14px;padding-left:20px;line-height:1.6">' + a.map(x => '<li>' + x + '</li>').join('') + '</ul>';
   const sec = (t, html) => '<div style="margin-bottom:18px"><div class="lab">' + t + '</div>' + html + '</div>';
   const box = (html, c) => '<div style="border:1px solid var(--line);border-radius:6px;padding:12px 14px;margin:10px 0;' + (c || '') + '">' + html + '</div>';
-  const check = a => '<table>' + a.map(x => '<tr><td style="width:34px;text-align:center;font-size:18px">☐</td><td>' + x + '</td></tr>').join('') + '</table>';
+  const INSPECT = ['Every run slopes toward its downspout: water test with no standing water', 'Seams, corners and end caps sealed with no drips', 'Hangers secure and evenly spaced, gutter tight to the fascia', 'Downspouts strapped to the wall, outlets sealed', 'Splash blocks in place, water carried away from the foundation', 'Gutters match the plan on your estimate (runs, downspout spots, color)', 'No dents, scratches or loose pieces', 'Old gutters, scraps and screws cleaned up from the yard, roof and driveway', 'Photos taken of every side of the house'];
+  const check = (a, done) => '<table>' + a.map((x, i) => '<tr><td style="width:34px;text-align:center;font-size:18px;' + (done && done[i] ? 'color:#2f8f4e;font-weight:700' : '') + '">' + (done && done[i] ? '☑' : '☐') + '</td><td>' + x + '</td></tr>').join('') + '</table>';
 
   function receipts(d) {
     const pays = (d.payments || []).slice().sort((a, b) => String(a.pay_date).localeCompare(String(b.pay_date)));
@@ -69,9 +70,14 @@
       sec('Not covered', li(['Damage from hurricanes, tornadoes, falling trees or limbs, hail or other storms', 'Ladders, impacts, or changes or repairs made by others', 'Clogs from leaves and debris (cleaning is normal upkeep)', 'Rotted or damaged fascia, soffit or roof edge that was there before or develops later', 'Finish and color fading (covered by the manufacturer, not this warranty)', 'Ground settling, landscaping or drainage beyond the splash block'])) +
       sec('How to make a claim', '<p style="line-height:1.55">Text a photo and your address to <b>' + P + '</b>. We reply within one business day and set a time to come look.</p>') +
       sec('Products', '<p>6-inch seamless aluminum gutters, 3x4 downspouts and splash blocks.</p>'),
-    inspection: (d, h) => '<p style="line-height:1.55;margin-top:0">Before we charge the final 50%, we walk the whole job, run water through every run, and grade it. We take photos of each item. If anything fails, we fix it before you pay.</p>' +
-      check(['Every run slopes toward its downspout: water test with no standing water', 'Seams, corners and end caps sealed with no drips', 'Hangers secure and evenly spaced, gutter tight to the fascia', 'Downspouts strapped to the wall, outlets sealed', 'Splash blocks in place, water carried away from the foundation', 'Gutters match the plan on your estimate (runs, downspout spots, color)', 'No dents, scratches or loose pieces', 'Old gutters, scraps and screws cleaned up from the yard, roof and driveway', 'Photos taken of every side of the house']) +
-      box('<b>Grade:</b> every job gets a grade and photos before final payment. You can ask for the photos anytime.', 'background:var(--mist)'),
+    inspection: (d, h) => {
+      const ins = d.inspection || {}, done = ins.checked || [], n = INSPECT.filter((x, i) => done[i]).length;
+      const status = ins.passed_at ? box('<b>Passed final inspection on ' + h.fmtDate(ins.passed_at) + '.</b> Every item checked.', 'background:#dff2e5;border-color:#b9e0c6')
+        : n ? box('<b>Inspection in progress:</b> ' + n + ' of ' + INSPECT.length + ' items checked.', 'background:var(--mist)')
+        : box('<b>Not inspected yet.</b> We check off each item at your final inspection, and this page updates as we go.', 'background:var(--mist)');
+      return '<p style="line-height:1.55;margin-top:0">Before we charge the final 50%, we walk the whole job, run water through every run, and grade it. We take photos of each item. If anything fails, we fix it before you pay.</p>' +
+        status + check(INSPECT, done);
+    },
     specs: (d, h) => {
       const dr = d.drawing || (d.client || {}).drawing, t = dr && window.AGBDraw ? AGBDraw.totals(dr) : null, K = { gutter: 'Gutters', fascia: 'Fascia', soffit: 'Soffit' };
       const rows = t ? Object.keys(K).filter(k => t[k]).map(k => '<tr><td>' + K[k] + '</td><td class="r">' + t[k] + ' ft</td></tr>').join('') +
@@ -96,5 +102,5 @@
     return BODY[k] ? BODY[k](d, h) : '';
   }
 
-  window.AGBDocs = { list, title, body, receipts };
+  window.AGBDocs = { list, title, body, receipts, INSPECT };
 })();
