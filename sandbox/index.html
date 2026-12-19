@@ -670,7 +670,12 @@ const STAGE_COLOR=['#C4261D','#10243E','#EEF1F5','#FFC629','#10243E','#5B6B80','
 const FLOW_PRESETS={homeowner:{stages:[0,1,2,3,4,5,6,7],deposit_pct:50},builder:{stages:[0,2,3,4,5,6,7],deposit_pct:0}};
 function flowOf(a){const c=byId('clients',a.client_id);return a.flow||c?.flow||FLOW_PRESETS[c?.kind==='builder'?'builder':'homeowner']}
 function curStep(a){const k=addrStep(a),st=flowOf(a).stages;return st.includes(k)?k:(st.find(i=>i>k)??7)}
-const stagePill=a=>{const k=curStep(a),bg=STAGE_COLOR[k],fg=['#EEF1F5','#FFC629'].includes(bg)?'#10243E':'#fff';return `<span class="pill" style="background:${bg};color:${fg};border-color:${bg}">${STAGES[k]}</span>`};
+/* a paid job closes on its own 7 days after the final payment (the review reminders are done by then). Close now and Reopen override it. */
+function paidOn(a){const docs=docsOf(a),est=docs.find(d=>d.kind==='estimate'&&d.status==='approved');if(!est)return null;
+  const tot=docTotals(est).total,ps=S.payments.filter(p=>docs.some(d=>d.id===p.document_id)).sort((x,y)=>(x.pay_date||'').localeCompare(y.pay_date||''));
+  let run=0;for(const p of ps){run+=num(p.amount);if(tot>0&&run>=tot-0.005)return p.pay_date}return null}
+function doneOn(a){if(a.reopened_at)return null;if(a.closed_at)return a.closed_at.slice(0,10);const d=paidOn(a);return d&&addDays(d,7)<=today()?addDays(d,7):null}
+const stagePill=a=>{if(doneOn(a))return '<span class="pill" style="background:#5B6B80;color:#fff;border-color:#5B6B80">Done</span>';const k=curStep(a),bg=STAGE_COLOR[k],fg=['#EEF1F5','#FFC629'].includes(bg)?'#10243E':'#fff';return `<span class="pill" style="background:${bg};color:${fg};border-color:${bg}">${STAGES[k]}</span>`};
 const street=t=>String(t||'').split(',')[0];
 function clientToAddr(id){const a=S.addresses.find(x=>x.client_id===id);location.hash=a?'addr/'+a.id:'addresses'}
 function addrForm(){
@@ -684,12 +689,13 @@ function addrForm(){
 }
 function pageAddresses(){
   const q=(FILT.cq||'').toLowerCase();
-  const fs=FILT.astage??null;
-  const list=S.addresses.map(av).filter(a=>(fs===null||curStep(a)===fs)&&(!q||(a.address+' '+a.name+' '+a.phone).toLowerCase().includes(q)));
+  const fs=FILT.astage??null,show=FILT.adone||'active';
+  const list=S.addresses.map(av).filter(a=>(show==='all'||(show==='done')===!!doneOn(a))&&(fs===null||curStep(a)===fs)&&(!q||(a.address+' '+a.name+' '+a.phone).toLowerCase().includes(q)));
   const rank=a=>{const k=curStep(a);return k===7?9:k};
   list.sort((x,y)=>rank(x)-rank(y)||(x.est_at||'').localeCompare(y.est_at||'')||x.address.localeCompare(y.address));
   const fu=followups();
   shell('addresses',`<div class="row between"><h1>Addresses</h1><div class="row"><input placeholder="Search address, name or phone" value="${esc(FILT.cq||'')}" onchange="FILT.cq=this.value;route()"><button class="btn ghost" onclick="copyText(bookLink())">Copy quote form link</button><button class="btn y" onclick="addrForm()">+ New address</button></div></div>
+  <div class="row" style="gap:6px;margin:0 0 8px">${[['active','Active'],['done','Done'],['all','All']].map(([k,l])=>`<button class="btn sm ${(FILT.adone||'active')===k?'y':'ghost'}" onclick="FILT.adone='${k}';route()">${l}</button>`).join('')}</div>
   <p class="muted">Every job lives at an address. A new lead from the website or a text adds its address here.${FILT.astage!=null?` Showing <b>${STAGES[FILT.astage]}</b> only · <a href="#" onclick="FILT.astage=null;route();return false">show all</a>`:''}</p>
   ${fu.length?`<div class="card" style="border-color:var(--yellow)"><h3>Messages to send</h3><p class="muted">Tap Text: your texting app opens with the message written. Skip marks it done without sending.</p>
    ${fu.map((f,i)=>`<p><b>${f.kind}</b>: <a href="${f.href}">${f.what}</a> <button class="btn sm y" onclick="sendFU(${i},'text')" ${f.c.phone?'':'disabled'}>Text</button> <button class="btn sm ghost" onclick="sendFU(${i},'skip')">Skip</button></p>`).join('')}</div>`:''}
@@ -743,7 +749,8 @@ function pageAddr(id){
       <p class="muted">${esc(byId('vendors',job.vendor_id)?.name||'No sub yet')} · ${fmtDate(job.scheduled_date)||'no date'} · sub price ${money(num(job.sub_price))}</p></div><div class="embed">${jp[2]||''}</div>`:noJob,
     /* 6 Inspected */ ()=>job?`<div class="embed">${jp[1]||''}</div>`:noJob,
     /* 7 Paid */ ()=>`${payCard}<div class="card"><h3>Reviews and referrals</h3><p class="muted">The review ask and the $100 referral text go out once the job is paid in full, then reminders on day 3 and day 7, then 6 months and 1 year.</p>
-      ${job&&job.review_requested_at?`<p>Review asked ${fmtDate(job.review_requested_at.slice(0,10))}.</p>`:''}</div>`
+      ${job&&job.review_requested_at?`<p>Review asked ${fmtDate(job.review_requested_at.slice(0,10))}.</p>`:''}</div>
+      ${doneOn(a0)?'':`<div class="card"><h3>Close the job</h3><p class="muted">${paidOn(a0)?`Closes by itself on ${fmtDate(addDays(paidOn(a0),7))}, 7 days after the final payment.`:'Closes by itself 7 days after it is paid in full.'}</p><button class="btn ghost" onclick="addrClose('${id}',true)">Close now</button></div>`}`
   ];
   shell('addresses',`<p><a href="#addresses">‹ All addresses</a></p>
   <div class="row between"><div><h1 style="margin-bottom:4px">${esc(street(a.address))}</h1><p class="muted" style="margin:0 0 6px">${esc(a.address)} · <a target="_blank" href="https://maps.google.com/?q=${encodeURIComponent(a.address)}">map</a></p>${stagePill(a)}</div>
@@ -753,6 +760,7 @@ function pageAddr(id){
   <div class="card" style="padding:12px"><div class="row" style="gap:4px;flex-wrap:nowrap;overflow-x:auto">${STAGES.map((s,i)=>!inc(i)?'':`<button onclick="addrView('${id}',${i})" style="flex:1;min-width:84px;cursor:pointer;text-align:center;padding:9px 4px;border-radius:5px;font:700 13px Barlow,sans-serif;border:2px solid ${i===pick?'#10243E':'transparent'};background:${i<k?'#10243E':i===k?'#FFC629':'#EEF1F5'};color:${i<k?'#fff':'#10243E'}">${i<k?'✓ ':''}${s}</button>`).join('')}</div>
    ${pick!==k?`<p class="muted" style="margin:10px 0 0">Looking at <b>${STAGES[pick]}</b>. The job is at <b>${STAGES[k]}</b>. <a href="#" onclick="addrView('${id}',${k});return false">Back to the current step</a></p>`:''}<p class="muted" style="margin:8px 0 0;font-size:13px">${fl===FLOW_PRESETS.builder?'Builder steps':fl===FLOW_PRESETS.homeowner?'Homeowner steps':'Custom steps'} · deposit ${num(fl.deposit_pct)}% · <a href="#" onclick="flowEdit('${id}');return false">Edit steps</a></p></div>
   ${fu.length?`<div class="card" style="border-color:var(--yellow)"><h3>Messages to send</h3>${fu.map(f=>`<p><b>${f.kind}</b>: ${f.what} <button class="btn sm y" onclick="sendFU(${f.i},'text')" ${a.phone?'':'disabled'}>Text</button> <button class="btn sm ghost" onclick="sendFU(${f.i},'skip')">Skip</button></p>`).join('')}</div>`:''}
+  ${doneOn(a0)?`<div class="card" style="border-color:#5B6B80"><b>Done</b> since ${fmtDate(doneOn(a0))}. It's off the active list; the 6-month and 1-year texts still go out. <button class="btn sm ghost" onclick="addrClose('${id}',false)">Reopen</button></div>`:''}
   <h2 style="margin:18px 0 8px">${STAGES[pick]}</h2>
   ${views[pick]()}`);
   if(pick===2)docRecalc();
@@ -816,7 +824,7 @@ function pageHomeDash(){
   const newLeads=S.requests.filter(r=>r.status==='new'),fu=followups();
   const toApprove=S.jobs.filter(j=>j.status==='submitted');
   const toInspect=S.jobs.filter(j=>j.status==='approved'&&!(j.inspection&&j.inspection.passed_at));
-  const counts=STAGES.map((s,i)=>S.addresses.filter(a=>curStep(a)===i).length);
+  const counts=STAGES.map((s,i)=>S.addresses.filter(a=>!doneOn(a)&&curStep(a)===i).length);
   const pays=S.payments.filter(p=>(p.pay_date||'').startsWith(yr)),rev=sum(pays,p=>p.amount),cashMo=sum(S.payments.filter(p=>(p.pay_date||'').startsWith(mo)),p=>p.amount);
   const subIds=new Set(S.vendors.filter(v=>v.kind==='Subcontractor').map(v=>v.id));
   const subCost=sum(S.bills.filter(b=>subIds.has(b.vendor_id)&&(b.bill_date||'').startsWith(yr)),b=>b.amount);
@@ -833,8 +841,9 @@ function pageHomeDash(){
   <div class="row" style="gap:12px;margin-bottom:14px">${tile('Gross profit '+yr,money(rev-subCost),`${money(rev)} collected − ${money(subCost)} subs`)}${tile('Collected this month',money(cashMo))}</div>
   <div class="two"><div class="card"><h3>Today</h3>${visits.map(a=>line('#addr/'+a.id,`${fmtTime(a.est_at)} estimate · ${esc(street(a.address))}`)).join('')}${installs.map(j=>line(addrOfJob(j),`Install · ${esc(street(j.address))} · ${esc(byId('vendors',j.vendor_id)?.name||'no sub')}`)).join('')||(visits.length?'':'<p class="muted">Nothing scheduled today.</p>')}</div>
    <div class="card" style="border-color:${needs?'var(--yellow)':'var(--line)'}"><h3>Needs you</h3>${needs||'<p class="muted">All caught up.</p>'}</div></div>
-  <div class="card"><h3>Active jobs</h3><div class="row" style="gap:6px">${STAGES.map((s,i)=>`<a href="#addresses" onclick="FILT.astage=${i}" style="flex:1;min-width:90px;text-align:center;padding:10px 4px;border-radius:6px;background:${counts[i]?'#10243E':'#EEF1F5'};color:${counts[i]?'#fff':'#5B6B80'};text-decoration:none"><div style="font:700 26px 'Barlow Condensed',sans-serif">${counts[i]}</div><div style="font-size:12px;font-weight:700">${s}</div></a>`).join('')}</div></div>`);
+  <div class="card"><h3>Active jobs</h3><div class="row" style="gap:6px">${STAGES.map((s,i)=>`<a href="#addresses" onclick="FILT.astage=${i};FILT.adone='active'" style="flex:1;min-width:90px;text-align:center;padding:10px 4px;border-radius:6px;background:${counts[i]?'#10243E':'#EEF1F5'};color:${counts[i]?'#fff':'#5B6B80'};text-decoration:none"><div style="font:700 26px 'Barlow Condensed',sans-serif">${counts[i]}</div><div style="font-size:12px;font-weight:700">${s}</div></a>`).join('')}</div></div>`);
 }
+async function addrClose(id,on){try{await upd('addresses',id,on?{closed_at:new Date().toISOString(),reopened_at:null}:{closed_at:null,reopened_at:new Date().toISOString()});toast(on?'Job closed':'Reopened');route()}catch(e){toast(e.message,true)}}
 function addrPay(docId){DOC=JSON.parse(JSON.stringify(byId('documents',docId)));payForm()}
 async function addrSaveContact(id){
   const a=av(byId('addresses',id)),v=k=>$('#ac_'+k).value.trim();
