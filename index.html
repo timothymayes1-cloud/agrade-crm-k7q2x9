@@ -136,7 +136,40 @@ label.f input:not([type=checkbox]),label.f select,label.f textarea{display:block
   .sheet{box-shadow:none;width:auto;min-height:100vh}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
+.seg{display:inline-flex;border:1px solid var(--navy);border-radius:5px;overflow:hidden;background:#fff}
+.seg button{border:0;background:none;padding:8px 14px;font:700 15px "Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.5px;cursor:pointer;color:var(--navy)}
+.seg button.on{background:var(--navy);color:#fff}
+.cal-j.gone{opacity:.55}
 .embed h1{font-size:24px}
+.card>:last-child{margin-bottom:0}
+main input[placeholder^="Search"]{width:270px}
+:focus-visible{outline:2px solid var(--navy);outline-offset:2px}nav :focus-visible,.gear:focus-visible{outline-color:var(--yellow)}
+.facts{display:flex;flex-wrap:wrap;gap:6px 28px;margin:12px 0}.facts div{font-weight:700}.facts span{display:block;font-weight:400;font-size:13px;color:var(--soft)}
+.steps{display:flex;gap:4px;overflow-x:auto}
+.steps button{flex:1;min-width:104px;min-height:40px;cursor:pointer;text-align:center;padding:9px 6px;border-radius:5px;font:700 13px Barlow,sans-serif;border:2px solid transparent;white-space:nowrap}
+.who2{text-align:right}
+.cal{grid-template-columns:repeat(7,minmax(0,1fr))!important}.cal-long{display:none}
+@media(max-width:760px){
+ .btn,.btn.sm,.seg button{min-height:40px;display:inline-flex;align-items:center;justify-content:center}
+ .seg button{padding:8px 11px}
+ main input[placeholder^="Search"]{width:100%;flex:1 1 100%}
+ .who2{text-align:left}
+ .list-links a{display:block;padding:8px 0}
+ /* lists: one block per row instead of a table that runs off the screen */
+ table.stack{display:block}.stack tbody{display:block}.stack tr{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+ .stack tr:last-child{border-bottom:0}.stack tr.hd{display:none}
+ .stack td{border:0;padding:0;text-align:left}.stack td:first-child{flex:1 1 100%}.stack td:empty{display:none}
+ .stack td[data-l]:before{content:attr(data-l) " ";color:var(--soft);font-size:13px}
+ .stack td a[href^="tel:"]{white-space:nowrap}
+ /* estimate lines: description on its own row */
+ table.items,.items tbody{display:block}.items tr{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+ .items tr:first-child{display:none}.items td{border:0;padding:0}.items td:first-child{flex:1 1 100%}.items td.r{margin-left:auto}.items td.q input,.items td.u input{width:54px}.items td.p input{width:68px}
+ .card p .btn{margin-top:6px}
+ /* the month becomes a list of the days that have something on them */
+ .cal{display:block!important;border:0!important;background:none!important}.cal-h,.cal-d.none,.cal-d.out,.cal-short,.desk{display:none!important}.cal-long{display:inline}
+ .cal-d{min-height:0;padding:10px 12px;margin-bottom:8px;border:1px solid var(--line);border-radius:6px;font-size:15px}
+ .cal-j{padding:9px 10px;font-size:15px}.cal-j small{display:block!important;font-size:13px}.cal-m{font-size:14px;padding:4px 0}
+}
 .ej>.row.between:first-child>div:first-child{visibility:hidden}
 </style>
 </head>
@@ -167,7 +200,7 @@ const DEFAULT_SET={
 };
 const LS_CFG='agb_cfg',LS_DEMO='agb_demo';
 
-let sb=null,MODE='',USER=null,S={},SET={...DEFAULT_SET},DOC=null,FORM=null,IMP=null,FILT={};
+let sb=null,MODE='',USER=null,S={},SET={...DEFAULT_SET},DOC=null,FORM=null,IMP=null,FILT={},ARCH={jobs:null};
 
 /* ---------- helpers ---------- */
 const $=s=>document.querySelector(s);
@@ -188,7 +221,7 @@ function download(name,text,type='text/csv'){const a=document.createElement('a')
 const csvLine=a=>a.map(v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(',');
 
 /* ---------- data layer (Supabase or demo) ---------- */
-function saveDemo(){if(MODE==='demo')localStorage.setItem(LS_DEMO,JSON.stringify({...S,settings:SET}))}
+function saveDemo(){if(MODE==='demo')localStorage.setItem(LS_DEMO,JSON.stringify({...S,jobs:[...(S.jobs||[]),...(ARCH.jobs||[])],settings:SET}))}
 async function loadAll(){
   if(MODE==='supabase'){
     const res=await Promise.all(TABLES.map(t=>sb.from(t).select('*').eq('archived',false).limit(10000)));
@@ -199,7 +232,7 @@ async function loadAll(){
   }else{
     let d=JSON.parse(localStorage.getItem(LS_DEMO)||'null');
     if(!d)d=demoSeed();
-    TABLES.forEach(t=>S[t]=(d[t]||[]).filter(r=>!r.archived));
+    TABLES.forEach(t=>S[t]=(d[t]||[]).filter(r=>!r.archived));ARCH.jobs=(d.jobs||[]).filter(r=>r.archived);
     S.documents.forEach(x=>{if(!x.share_token)x.share_token=uid()});
     SET={...DEFAULT_SET,...(d.settings||{})};
     saveDemo();
@@ -234,7 +267,7 @@ async function upd(t,id,patch){
   if(MODE==='supabase'){const {data,error}=await sb.from(t).update(patch).eq('id',id).select().single();if(error)throw error;if(row)Object.assign(row,data);return row}
   Object.assign(row,patch);saveDemo();return row;
 }
-async function archive(t,id){await upd(t,id,{archived:true});S[t]=S[t].filter(r=>r.id!==id)}
+async function archive(t,id){const row=byId(t,id);await upd(t,id,{archived:true});S[t]=S[t].filter(r=>r.id!==id);if(ARCH[t]&&row){ARCH[t].push(row);saveDemo()}}
 async function saveSettings(){
   if(MODE==='supabase'){const {error}=await sb.from('settings').upsert({id:1,data:SET});if(error)throw error}
   else saveDemo();
@@ -299,21 +332,26 @@ function ownerStats(o){
 function pie(){const st=OWNERS.map(o=>({o,...ownerStats(o)}));const tot=sum(st,s=>s.slices);st.forEach(s=>s.pct=tot?s.slices/tot:1/OWNERS.length);return st}
 
 /* ---------- shell & routing ---------- */
-const SECTIONS=[['calls','Calls',[['leads','Leads']]],
- ['jobs','Jobs',[['addresses','Addresses'],['jobs','Calendar'],['estimates','Estimates'],['subs','Subcontractors'],['templates','Templates'],['photos','Photos']]],
- ['books','Books',[['invoices','Invoices'],['bills','Bills'],['money','Bank & Card'],['owners','Owners'],['reports','Reports']]]];
+/* four main tabs. The 4th entry lists pages that live inside a tab without their own sub-tab. */
+const SECTIONS=[['home','Home',[]],
+ ['people','People',[['leads','Affiliates'],['clients','Clients'],['vendors','Vendors']]],
+ ['jobs','Jobs',[],['jobs','addresses','estimates','templates','photos']],
+ ['money','Money',[['invoices','Invoices'],['bills','Bills'],['money','Bank & Card'],['owners','Owners'],['reports','Reports']]]];
 const tabHref=k=>k==='leads'?'crm/':'#'+k;
-const secOf=a=>SECTIONS.find(([,,t])=>t.some(([k])=>k===a))||null;
-const ICONS={calls:'<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/>',jobs:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',books:'<path d="M12 3v18M17 7H9.5a3 3 0 0 0 0 6h5a3 3 0 0 1 0 6H6"/>',home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',sales:'<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',ops:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',finance:'<path d="M12 3v18M17 7H9.5a3 3 0 0 0 0 6h5a3 3 0 0 1 0 6H6"/>'};
+const secOf=a=>SECTIONS.find(([k,,t,more])=>(k===a&&!t.length)||(more||[]).includes(a)||t.some(([x])=>x===a))||null;
+const ICONS={home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',people:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/>',jobs:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',money:'<path d="M12 3v18M17 7H9.5a3 3 0 0 0 0 6h5a3 3 0 0 1 0 6H6"/>'};
 function shell(active,body){
   const sec=secOf(active);
   $('#root').innerHTML=`${MODE==='demo'?'<div class="banner">Demo mode: data is saved in this browser only. Connect Supabase in Settings.</div>':''}
   <header class="top"><a class="brand" href="#home"><div class="badge">A</div><div class="wm">A-GRADE<span>GUTTERS</span></div></a>
-  <nav class="sec">${SECTIONS.map(([k,l,t])=>`<a href="${t.length?tabHref(t[0][0]):'#addresses'}" class="${sec&&sec[0]===k?'on':''}"><svg viewBox="0 0 24 24">${ICONS[k]}</svg><span>${l}</span></a>`).join('')}</nav>
+  <nav class="sec">${SECTIONS.map(([k,l,t])=>`<a href="${t.length?tabHref(t[0][0]):'#'+k}" class="${sec&&sec[0]===k?'on':''}"><svg viewBox="0 0 24 24">${ICONS[k]}</svg><span>${l}</span></a>`).join('')}</nav>
   <div class="mode">${MODE==='supabase'?'<b>'+esc(USER?.email||'')+'</b>':'<b>Demo</b>'}</div>
   <a class="gear ${active==='settings'?'on':''}" href="#settings" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a></header>
   ${sec&&sec[2].length?`<nav class="sub">${sec[2].map(([k,l])=>`<a href="${tabHref(k)}" class="${k===active?'on':''}">${l}</a>`).join('')}</nav>`:''}
   <main>${body}</main>`;
+  document.querySelectorAll('main table:not(.items)').forEach(t=>{const h=[...t.querySelectorAll('tr:first-child th')].map(x=>x.textContent.trim());if(!h.length||h.length>11)return;
+    t.classList.add('stack');t.rows[0].classList.add('hd');[...t.rows].slice(1).forEach(row=>{if(row.cells.length===h.length)[...row.cells].forEach((c,i)=>{if(i&&h[i]&&c.textContent.trim()&&!/^(Stage|Status|Type|Kind|Client|Phone|Address|Job address)$/.test(h[i]))c.dataset.l=h[i]})})});
+  const cur=document.querySelector('.steps [aria-current]');if(cur)cur.parentElement.scrollLeft=cur.offsetLeft-cur.parentElement.offsetLeft-40;
 }
 let LAST_HASH='';
 function route(){
@@ -321,9 +359,17 @@ function route(){
   const same=location.hash===LAST_HASH;LAST_HASH=location.hash;
   const parts=(location.hash.slice(1)||'home').split('/');
   const p=parts[0];
-  const pages={home:pageHomeDash,subs:()=>pageBills('subs'),estimates:()=>pageDocs('estimate'),invoices:()=>pageDocs('invoice'),clients:pageAddresses,addresses:pageAddresses,addr:()=>pageAddr(parts[1]),bills:pageBills,money:pageMoney,owners:pageOwners,reports:pageReports,settings:pageSettings,doc:()=>pageDoc(parts[1],parts[2]),jobs:pageJobs,job:()=>pageJob(parts[1]),photos:pagePhotos,templates:pageTemplates,followups:pageAddresses,client:()=>clientToAddr(parts[1]),draw:()=>pageDraw(parts[1])};
-  (pages[p]||pageHome)();
+  const pages={home:pageHomeDash,subs:pageVendors,vendors:pageVendors,estimates:()=>pageDocs('estimate'),invoices:()=>pageDocs('invoice'),clients:pageClients,addresses:()=>pageJobs('addresses'),calendar:()=>pageJobs('calendar'),addr:()=>pageAddr(parts[1]),bills:pageBills,money:pageMoney,owners:pageOwners,reports:pageReports,settings:pageSettings,doc:()=>docRoute(parts[1],parts[2]),jobs:()=>pageJobs(),job:()=>pageJob(parts[1]),photos:pagePhotos,templates:pageTemplates,followups:()=>pageJobs('addresses'),client:()=>pageClient(parts[1]),draw:()=>pageDraw(parts[1])};
+  (pages[p]||pageHomeDash)();
   if(!same)window.scrollTo(0,0);
+}
+/* estimates live inside their address: any link to one opens that address on the Estimate step */
+function toEst(aid,doc){if(doc==='new')DOC=null;FILT.ast={id:aid,k:2,at:curStep(byId('addresses',aid))};FILT.aest={id:aid,doc};history.replaceState(null,'','#addr/'+aid);LAST_HASH='';route()}
+function docRoute(id,arg){
+  const d=byId('documents',id);
+  if(d&&d.kind==='estimate'&&byId('addresses',d.address_id))return toEst(d.address_id,d.id);
+  if(id==='new-estimate'&&arg){const own=S.addresses.filter(x=>x.client_id===arg),a=byId('addresses',arg)||(own.length===1?own[0]:null);if(a)return toEst(a.id,'new')}
+  pageDoc(id,arg);
 }
 window.addEventListener('hashchange',route);
 
@@ -350,7 +396,7 @@ async function submitForm(e){
   try{await FORM.onSave(out);closeModal();route()}catch(err){toast(err.message||String(err),true)}
   return false;
 }
-async function doArchive(t,id,label,go){if(!confirm(`Archive this ${label}? It disappears from lists but stays in the database.`))return;try{await archive(t,id);closeModal();toast('Archived');if(go){DOC=null;location.hash=go}else route()}catch(e){toast(e.message,true)}}
+async function doArchive(t,id,label,go){if(!confirm(`Archive this ${label}? It disappears from lists but stays in the database.`))return;try{await archive(t,id);closeModal();toast('Archived');if(go){DOC=null;if(location.hash==='#'+go)route();else location.hash=go}else route()}catch(e){toast(e.message,true)}}
 
 /* ---------- HOME ---------- */
 function pageHomeBlank(){shell('home',`<h1>Home</h1>${subExpiringHtml()}<div class="card muted">Coming soon. Use Sales, Operations or Finance above.</div>`)}
@@ -440,7 +486,7 @@ function renderDoc(){
     ${d.id&&!inv?`<button class="btn" onclick="toInvoice()">Make invoice</button>`:''}
     ${d.id?(()=>{const jb=S.jobs.find(x=>x.document_id===d.id);return jb?`<a class="btn ghost" href="#job/${jb.id}">Open job</a>`:`<button class="btn ghost" onclick="newJob(null,'${d.id}')">Schedule job</button>`})():''}
     ${d.id&&inv?`<button class="btn" onclick="payForm()">Record payment</button>`:''}
-    ${d.id?`<button class="btn red" onclick="doArchive('documents','${d.id}','${d.kind}','${d.kind}s')">Archive</button>`:''}
+    ${d.id?`<button class="btn red" onclick="doArchive('documents','${d.id}','${d.kind}','${!inv&&d.address_id?'addr/'+d.address_id:d.kind+'s'}')">Archive</button>`:''}
    </div></div>
   <div class="card"><div class="two">
    <div>
@@ -455,7 +501,7 @@ function renderDoc(){
     <label class="f">Number <input type="number" value="${d.number}" oninput="DOC.number=+this.value"></label>
    </div>
   </div></div>
-  <div class="card scroll"><h3>Line items</h3>
+  <div class="card scroll"><div class="row between"><h3>Line items</h3>${!inv&&byId('addresses',d.address_id)?`<button type="button" class="btn sm ghost" onclick="tplMenu('${d.address_id}')">Template</button>`:''}</div>
    <table class="items"><tr><th>Description</th><th>Qty</th><th>Unit</th><th>Price</th><th class="r">Amount</th><th></th></tr>
    ${d.items.map((it,i)=>`<tr><td><input value="${esc(it.desc)}" oninput="DOC.items[${i}].desc=this.value"></td>
      <td class="q"><input type="number" step="any" value="${it.qty}" oninput="DOC.items[${i}].qty=this.value;docRecalc()"></td>
@@ -474,7 +520,7 @@ function renderDoc(){
   </div>
   ${inv&&d.id?`<div class="card"><h3>Payments</h3><table><tr><th>Date</th><th>Method</th><th class="r">Amount</th><th>Bank match</th><th></th></tr>
    ${pays.map(p=>`<tr><td>${fmtDate(p.pay_date)}</td><td>${esc(p.method||'')}</td><td class="r mono">${money(p.amount)}</td><td>${p.transaction_id?'<span class="pill paid">matched</span>':'<span class="muted">not yet</span>'}</td><td><button class="btn sm red" onclick="doArchive('payments','${p.id}','payment')">Archive</button></td></tr>`).join('')||'<tr><td colspan="5" class="muted">No payments yet.</td></tr>'}</table></div>`:''}
-  ${d.id&&!inv?(()=>{const ph=S.photos.filter(p=>p.document_id===d.id);setTimeout(()=>loadPhotoUrls(ph),0);return `<div class="card"><div class="row between"><h3>Before photos</h3>
+  ${d.id&&!inv&&!CAP?(()=>{const ph=S.photos.filter(p=>p.document_id===d.id);setTimeout(()=>loadPhotoUrls(ph),0);return `<div class="card"><div class="row between"><h3>Before photos</h3>
    <label class="btn sm y">Add before photos<input type="file" accept="image/*" multiple style="display:none" onchange="docPhotos('${d.id}',this.files);this.value=''"></label></div>
    <p class="muted">The client sees these on their documents link. After photos from the job show up there once they're paid in full.</p>
    <div class="row">${ph.map(p=>`<div style="text-align:center"><img data-ph="${p.id}" style="width:130px;height:100px;object-fit:cover;border-radius:6px;background:#EEF1F5;display:block"><button class="btn sm ghost" style="margin-top:4px" onclick="doArchive('photos','${p.id}','photo')">Archive</button></div>`).join('')||'<span class="muted">No before photos yet.</span>'}</div></div>`})():''}
@@ -504,15 +550,16 @@ function addItem(pid){const p=byId('price_items',pid);if(!p)return;DOC.items.pus
 function newClientForDoc(){clientForm(null,c=>{DOC.client_id=c.id;if(!DOC.job_address)DOC.job_address=c.address||''})}
 async function saveDoc(silent){
   const d=DOC;
-  if(!d.client_id&&d.address_id){const a=av(byId('addresses',d.address_id));
-    if(a.name){try{const c=await ins('clients',{name:a.name,phone:a.phone,email:a.email,address:a.address});await upd('addresses',a.id,{client_id:c.id});d.client_id=c.id}catch(e){toast(e.message,true);return false}}}
+  if(!d.client_id&&d.address_id){try{d.client_id=(await ensureClient(d.address_id))?.id||null}catch(e){toast(e.message,true);return false}}
   if(!d.client_id){toast('Pick a client first',true);return false}
   if(!d.id&&d.kind==='estimate'&&d.address_id&&!num(d.deposit)){const pc=num(flowOf(byId('addresses',d.address_id)).deposit_pct);if(pc)d.deposit=Math.round(docTotals(d).total*pc)/100}
   const row={kind:d.kind,number:+d.number,client_id:d.client_id,address_id:d.address_id||null,job_address:d.job_address,doc_date:d.doc_date||null,due_date:d.due_date||null,status:d.status,
     items:d.items.map(i=>({desc:i.desc,qty:num(i.qty),unit:i.unit,price:num(i.price)})),discount:num(d.discount),tax_rate:num(d.tax_rate),deposit:num(d.deposit),notes:d.notes,estimate_id:d.estimate_id||null,pay_url:d.pay_url||null};
   try{
     if(d.id){await upd('documents',d.id,row);DOC=JSON.parse(JSON.stringify(byId('documents',d.id)));if(!silent)toast('Saved');renderDoc()}
-    else{const r=await ins('documents',row);DOC=JSON.parse(JSON.stringify(r));if(!silent)toast('Saved');if(location.hash.startsWith('#addr/'))route();else location.hash='doc/'+r.id}
+    else{const r=await ins('documents',row);if(r.kind==='estimate'&&r.address_id){FILT.aest={id:r.address_id,doc:r.id};
+        for(const p of S.photos.filter(p=>p.address_id===r.address_id&&p.kind==='Before'&&!p.document_id))await upd('photos',p.id,{document_id:r.id})}
+      DOC=JSON.parse(JSON.stringify(r));if(!silent)toast('Saved');if(location.hash.startsWith('#addr/'))route();else location.hash='doc/'+r.id}
     return true;
   }catch(e){toast(e.message,true);return false}
 }
@@ -521,7 +568,7 @@ async function toInvoice(){
   const e=DOC;
   const existing=S.documents.find(d=>d.estimate_id===e.id);
   if(existing&&!confirm(`Invoice #${existing.number} was already made from this estimate. Make another?`)){location.hash='doc/'+existing.id;return}
-  const row={kind:'invoice',number:nextNum('invoice'),client_id:e.client_id,job_address:e.job_address,doc_date:today(),due_date:addDays(today(),num(SET.invoice_due_days)),status:'draft',items:e.items,discount:e.discount,tax_rate:e.tax_rate,deposit:0,notes:e.notes,estimate_id:e.id};
+  const row={kind:'invoice',number:nextNum('invoice'),client_id:e.client_id,address_id:e.address_id||null,job_address:e.job_address,doc_date:today(),due_date:addDays(today(),num(SET.invoice_due_days)),status:'draft',items:e.items,discount:e.discount,tax_rate:e.tax_rate,deposit:0,notes:e.notes,estimate_id:e.id};
   try{
     if(e.status!=='approved')await upd('documents',e.id,{status:'approved'});
     const r=await ins('documents',row);DOC=null;toast('Invoice made');location.hash='doc/'+r.id;
@@ -616,7 +663,27 @@ function clientForm(c,after){
     async v=>{const r=c?await upd('clients',c.id,v):await ins('clients',v);after&&after(r)},
     c?`<button type="button" class="btn red" onclick="doArchive('clients','${c.id}','client')">Archive</button>`:'');
 }
-/* ---------- CLIENTS: every lead and customer, one page each ---------- */
+/* ---------- CLIENTS: homeowners and builders, with every address they have ---------- */
+const clientAddrs=c=>S.addresses.filter(a=>a.client_id===c.id);
+function pageClients(){
+  const q=(FILT.clq||'').toLowerCase(),k=FILT.clk||'';
+  const L=S.clients.filter(c=>(!k||(c.kind||'homeowner')===k)&&(!q||[c.name,c.phone,c.email,c.address,...clientAddrs(c).map(a=>a.address)].join(' ').toLowerCase().includes(q))).sort((a,b)=>a.name.localeCompare(b.name));
+  shell('clients',`<div class="row between"><h1>Clients</h1><div class="row"><input placeholder="Search name, phone or address" value="${esc(FILT.clq||'')}" onchange="FILT.clq=this.value;route()"><button class="btn y" onclick="clientForm()">+ Client</button></div></div>
+  <div class="seg" style="margin:10px 0 12px">${[['','All'],['homeowner','Homeowners'],['builder','Builders']].map(([v,l])=>`<button class="${k===v?'on':''}" onclick="FILT.clk='${v}';route()">${l}</button>`).join('')}</div>
+  <div class="card scroll"><table><tr><th>Name</th><th>Type</th><th>Phone</th><th>Addresses</th><th class="r">Incomplete jobs</th></tr>
+  ${L.map(c=>{const A=clientAddrs(c);return `<tr class="click" onclick="location.hash='client/${c.id}'"><td><b>${esc(c.name)}</b></td><td>${c.kind==='builder'?'Builder':'Homeowner'}</td><td>${c.phone?`<a href="tel:${esc(c.phone)}" onclick="event.stopPropagation()">${esc(c.phone)}</a>`:''}</td><td>${A.slice(0,2).map(a=>esc(street(a.address))).join(', ')}${A.length>2?` <span class="muted">+${A.length-2} more</span>`:''}</td><td class="r">${A.filter(addrLive).length||''}</td></tr>`}).join('')||'<tr><td colspan="5" class="muted">No clients here.</td></tr>'}
+  </table></div>`);
+}
+function pageClient(id){
+  const c=byId('clients',id);if(!c){location.hash='clients';return}
+  const A=clientAddrs(c);
+  shell('clients',`<p><a href="#clients">‹ All clients</a></p><div class="row between"><div><h1 style="margin-bottom:4px">${esc(c.name)}</h1><p class="muted" style="margin:0">${c.kind==='builder'?'Builder':'Homeowner'}</p></div>
+   <div class="row">${c.phone?`<a class="btn ghost" href="tel:${esc(c.phone)}">Call</a><a class="btn ghost" href="${smsHref(c.phone,'')}">Text</a>`:''}<button class="btn ghost" onclick="clientForm(byId('clients','${id}'))">Edit</button><button class="btn y" onclick="addrForm('','${id}')">+ New job</button></div></div>
+  <div class="card" style="margin-top:14px"><p>${esc(c.phone||'No phone')}${c.email?' · '+esc(c.email):''}</p>${c.address?`<p class="muted" style="white-space:pre-line">${esc(c.address)}</p>`:''}${c.notes?`<p style="white-space:pre-line">${esc(c.notes)}</p>`:''}</div>
+  <div class="card scroll"><h3>Addresses</h3><table><tr><th>Address</th><th>Stage</th><th class="r">Estimate</th></tr>
+  ${A.map(a=>{const E=docsOf(a).filter(d=>d.kind==='estimate'),e=E.find(d=>d.status==='approved')||E[0];return `<tr class="click" onclick="location.hash='addr/${a.id}'"><td><b>${esc(street(a.address))}</b><br><span class="muted">${esc(a.address.split(',').slice(1).join(',').trim())}</span></td><td>${stagePill(a)}</td><td class="r mono">${e?money(docTotals(e).total):''}</td></tr>`}).join('')||'<tr><td colspan="3" class="muted">No addresses yet.</td></tr>'}</table></div>`);
+}
+/* ---------- appointments ---------- */
 const estDay=c=>c.est_at?new Date(c.est_at).toLocaleDateString('en-CA'):'';
 const fmtTime=t=>new Date(t).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
 const fmtWhen=t=>new Date(t).toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric'})+' at '+fmtTime(t);
@@ -674,35 +741,92 @@ function curStep(a){const k=addrStep(a),st=flowOf(a).stages;return st.includes(k
 function paidOn(a){const docs=docsOf(a),est=docs.find(d=>d.kind==='estimate'&&d.status==='approved');if(!est)return null;
   const tot=docTotals(est).total,ps=S.payments.filter(p=>docs.some(d=>d.id===p.document_id)).sort((x,y)=>(x.pay_date||'').localeCompare(y.pay_date||''));
   let run=0;for(const p of ps){run+=num(p.amount);if(tot>0&&run>=tot-0.005)return p.pay_date}return null}
-function doneOn(a){if(a.reopened_at)return null;if(a.closed_at)return a.closed_at.slice(0,10);const d=paidOn(a);return d&&addDays(d,7)<=today()?addDays(d,7):null}
+function doneOn(a){if(a.reopened_at)return null;if(a.closed_at)return new Date(a.closed_at).toLocaleDateString('en-CA');const d=paidOn(a);return d&&addDays(d,7)<=today()?addDays(d,7):null}
 const stagePill=a=>{if(doneOn(a))return '<span class="pill" style="background:#5B6B80;color:#fff;border-color:#5B6B80">Done</span>';const k=curStep(a),bg=STAGE_COLOR[k],fg=['#EEF1F5','#FFC629'].includes(bg)?'#10243E':'#fff';return `<span class="pill" style="background:${bg};color:${fg};border-color:${bg}">${STAGES[k]}</span>`};
 const street=t=>String(t||'').split(',')[0];
-function clientToAddr(id){const a=S.addresses.find(x=>x.client_id===id);location.hash=a?'addr/'+a.id:'addresses'}
-function addrForm(){
-  formModal('New address',[{k:'address',label:'Address',req:true},{k:'name',label:'Client or builder name',req:true},{k:'kind',label:'Type',type:'select',options:[['homeowner','Homeowner'],['builder','Builder']]},{k:'phone',label:'Phone'},{k:'email',label:'Email',type:'email'}],null,
-    async v=>{const digits=String(v.phone||'').replace(/\D/g,'');
-      let c=digits?S.clients.find(x=>String(x.phone||'').replace(/\D/g,'')===digits):null;
-      if(!c)c=S.clients.find(x=>x.name.toLowerCase()===v.name.trim().toLowerCase());
-      if(!c)c=await ins('clients',{name:v.name.trim(),kind:v.kind||'homeowner',phone:v.phone,email:v.email,address:v.address});
-      if(findAddr(v.address))throw new Error('That address is already in the list');
-      const a=await ins('addresses',{address:v.address.trim(),client_id:c.id});setTimeout(()=>location.hash='addr/'+a.id,50)});
+/* the client at an address; a lead becomes a client the first time one is needed */
+async function ensureClient(aid){
+  const a=av(byId('addresses',aid));if(a.client)return a.client;if(!a.name)return null;
+  const c=await ins('clients',{name:a.name,phone:a.phone,email:a.email,address:a.address});await upd('addresses',aid,{client_id:c.id});
+  for(const r of addrReqs(a))await upd('requests',r.id,{client_id:c.id});return c;
 }
-function pageAddresses(){
-  const q=(FILT.cq||'').toLowerCase();
-  const fs=FILT.astage??null,show=FILT.adone||'active';
-  const list=S.addresses.map(av).filter(a=>(show==='all'||(show==='done')===!!doneOn(a))&&(fs===null||curStep(a)===fs)&&(!q||(a.address+' '+a.name+' '+a.phone).toLowerCase().includes(q)));
+function addrForm(date,clientId){
+  const c0=byId('clients',clientId);
+  formModal(date?'New job on '+fmtDate(date):'New job',[{k:'address',label:'Address',req:true},{k:'name',label:'Client',def:c0?.name}],null,async v=>{
+    let a=findAddr(v.address);const nm=(v.name||'').trim();
+    if(!a){
+      if(!nm)throw new Error('This address is new, so add the client');
+      let c=c0&&c0.name===nm?c0:S.clients.find(x=>x.name.toLowerCase()===nm.toLowerCase());
+      if(c&&c!==c0&&c.kind!=='builder'&&!confirm(`Use the client you already have, ${c.name}${c.phone?' ('+c.phone+')':''}? Cancel makes a new client.`))c=null;
+      if(!c)c=await ins('clients',{name:nm,kind:'homeowner',address:v.address.trim()});
+      a=await ins('addresses',{address:v.address.trim(),client_id:c.id});
+    }else if(doneOn(a))await upd('addresses',a.id,{closed_at:null,reopened_at:new Date().toISOString()});
+    const id=a.id;FILT.ast=null;
+    if(date){if(flowOf(a).stages.includes(1)&&!a.est_at){FILT.apd={id,d:date};FILT.ast={id,k:1,at:curStep(a)}}else await newJob(date,docsOf(a).find(d=>d.kind==='estimate')?.id||'',null,id)}
+    setTimeout(()=>{if(location.hash==='#addr/'+id)route();else location.hash='addr/'+id},50);
+  });
+  $('#f_name').setAttribute('list','cl_names');$('#f_name').insertAdjacentHTML('afterend',`<datalist id="cl_names">${[...new Set(S.clients.map(c=>c.name))].sort().map(n=>`<option value="${esc(n)}">`).join('')}</datalist>`);
+}
+/* ---------- JOBS: one set of jobs, two views (calendar and addresses) ---------- */
+let JV=localStorage.getItem('agb_jview')||'calendar';
+function jobsView(v){JV=v;localStorage.setItem('agb_jview',v);if(location.hash==='#jobs')route();else location.hash='jobs'}
+const jobUpcoming=j=>!['approved','paid','canceled'].includes(jobStatus(j))&&(j.scheduled_date||'')>=today();
+const addrLive=a=>!doneOn(a)||jobsOf(a).some(jobUpcoming);
+function jobLive(j){if(j.status==='canceled')return false;if(jobUpcoming(j))return true;const a=byId('addresses',j.address_id);return a?!doneOn(a):jobStatus(j)!=='paid'}
+const jobsAll=()=>(FILT.adone||'active')==='all';
+async function setJobsAll(on){
+  FILT.adone=on?'all':'active';
+  if(on&&MODE==='supabase'&&!ARCH.jobs){try{const {data,error}=await sb.from('jobs').select('*').eq('archived',true).limit(10000);if(error)throw error;ARCH.jobs=data}catch(e){toast(e.message,true)}}
+  route();
+}
+/* the same filters feed both views, so they always show the same jobs */
+function jobSet(){
+  const q=(FILT.cq||'').toLowerCase(),sub=FILT.jsub||'',all=jobsAll(),st=FILT.astage??null;
+  const hit=t=>!q||t.toLowerCase().includes(q);
+  const addrs=S.addresses.map(av).filter(a=>(all||addrLive(a))&&(st===null||curStep(a)===st)&&(!sub||jobsOf(a).some(j=>j.vendor_id===sub))&&hit([a.address,a.name,a.phone].join(' ')));
+  const ids=new Set(addrs.map(a=>a.id));
+  const loose=j=>st===null&&hit([j.address,clientName(j.client_id)].join(' '));
+  const jobs=S.jobs.filter(j=>(all||jobLive(j))&&(!sub||j.vendor_id===sub)&&(byId('addresses',j.address_id)?ids.has(j.address_id):loose(j)));
+  const arch=all?(ARCH.jobs||[]).filter(j=>(!sub||j.vendor_id===sub)&&loose(j)):[];
+  return {addrs,jobs,arch};
+}
+function openJob(id){const j=byId('jobs',id),a=byId('addresses',j?.address_id);location.hash=a&&jobsOf(a)[0]?.id===id?'addr/'+a.id:'job/'+id}
+function archView(id){
+  const j=(ARCH.jobs||[]).find(x=>x.id===id);if(!j)return;
+  modal(`<h2>${esc(street(j.address)||'Job')} <span class="pill">Archived</span></h2><p>${esc(clientName(j.client_id))} · ${fmtDate(j.scheduled_date)||'no date'} · ${esc(byId('vendors',j.vendor_id)?.name||'no sub')}</p><p style="white-space:pre-line">${esc(j.scope||'')}</p>
+   <div class="mact"><button class="btn ghost" onclick="closeModal()">Close</button><button class="btn y" onclick="archRestore('${id}')">Restore</button></div>`);
+}
+async function archRestore(id){
+  const j=(ARCH.jobs||[]).find(x=>x.id===id);if(!j)return;
+  ARCH.jobs=ARCH.jobs.filter(x=>x.id!==id);S.jobs.push(j);
+  try{await upd('jobs',id,{archived:false});if(j.address&&!j.address_id){const a=await ensureAddr(j.address,j.client_id);if(a)await upd('jobs',id,{address_id:a.id})}
+    closeModal();toast('Restored');route()}
+  catch(e){S.jobs=S.jobs.filter(x=>x.id!==id);ARCH.jobs.push(j);toast(e.message,true)}
+}
+function pageJobs(view){
+  if(view)JV=view;const cal=JV!=='addresses',set=jobSet(),all=jobsAll(),fu=followups(),waiting=S.jobs.filter(j=>j.status==='submitted');
+  const seg=(items,cur,fn)=>`<div class="seg">${items.map(([k,l])=>`<button class="${k===cur?'on':''}" onclick="${fn(k)}">${l}</button>`).join('')}</div>`;
+  shell('jobs',`<div class="row between" style="margin-bottom:10px"><h1 style="margin:0">Jobs</h1><button class="btn y" onclick="addrForm()">+ New job</button></div>
+  <div class="row between" style="margin-bottom:14px"><div class="row">${seg([['calendar','Calendar'],['addresses','Addresses']],cal?'calendar':'addresses',k=>`jobsView('${k}')`)}${seg([['active','Incomplete'],['all','All']],all?'all':'active',k=>`setJobsAll(${k==='all'})`)}</div>
+   <div class="row"><input placeholder="Search address, name or phone" value="${esc(FILT.cq||'')}" onchange="FILT.cq=this.value;route()"><select onchange="FILT.jsub=this.value;route()">${opts(S.vendors.filter(v=>v.kind==='Subcontractor').map(v=>[v.id,v.name]),FILT.jsub||'','All subs')}</select></div></div>
+  ${FILT.astage!=null?`<p class="muted">Showing <b>${STAGES[FILT.astage]}</b> only · <a href="#" onclick="FILT.astage=null;route();return false">show all</a></p>`:''}
+  ${waiting.length?`<div class="card" style="border-color:var(--yellow)"><b>${waiting.length} job${waiting.length===1?'':'s'} waiting for your approval:</b> ${waiting.map(j=>`<a href="#" onclick="openJob('${j.id}');return false">${esc(street(j.address)||clientName(j.client_id))}</a>`).join(', ')}</div>`:''}
+  ${fu.length?`<div class="card" style="border-color:var(--yellow)"><h3>Messages to send</h3>
+   ${fu.map((f,i)=>`<p><b>${f.kind}</b>: <a href="${f.href}">${f.what}</a> <button class="btn sm y" onclick="sendFU(${i},'text')" ${f.c.phone?'':'disabled'}>Text</button> <button class="btn sm ghost" title="Mark done without sending" onclick="sendFU(${i},'skip')">Skip</button></p>`).join('')}</div>`:''}
+  ${cal?calHtml(set):addrListHtml(set)}
+  <p class="muted"><a href="#" onclick="copyText(bookLink());return false">Copy the quote form link</a> &nbsp; <a href="#photos">Marketing photos</a></p>`);
+}
+function addrListHtml({addrs,jobs,arch}){
   const rank=a=>{const k=curStep(a);return k===7?9:k};
-  list.sort((x,y)=>rank(x)-rank(y)||(x.est_at||'').localeCompare(y.est_at||'')||x.address.localeCompare(y.address));
-  const fu=followups();
-  shell('addresses',`<div class="row between"><h1>Addresses</h1><div class="row"><input placeholder="Search address, name or phone" value="${esc(FILT.cq||'')}" onchange="FILT.cq=this.value;route()"><button class="btn ghost" onclick="copyText(bookLink())">Copy quote form link</button><button class="btn y" onclick="addrForm()">+ New address</button></div></div>
-  <div class="row" style="gap:6px;margin:0 0 8px">${[['active','Active'],['done','Done'],['all','All']].map(([k,l])=>`<button class="btn sm ${(FILT.adone||'active')===k?'y':'ghost'}" onclick="FILT.adone='${k}';route()">${l}</button>`).join('')}</div>
-  <p class="muted">Every job lives at an address. A new lead from the website or a text adds its address here.${FILT.astage!=null?` Showing <b>${STAGES[FILT.astage]}</b> only · <a href="#" onclick="FILT.astage=null;route();return false">show all</a>`:''}</p>
-  ${fu.length?`<div class="card" style="border-color:var(--yellow)"><h3>Messages to send</h3><p class="muted">Tap Text: your texting app opens with the message written. Skip marks it done without sending.</p>
-   ${fu.map((f,i)=>`<p><b>${f.kind}</b>: <a href="${f.href}">${f.what}</a> <button class="btn sm y" onclick="sendFU(${i},'text')" ${f.c.phone?'':'disabled'}>Text</button> <button class="btn sm ghost" onclick="sendFU(${i},'skip')">Skip</button></p>`).join('')}</div>`:''}
-  <div class="card scroll"><table><tr><th>Address</th><th>Stage</th><th>Client</th><th>Phone</th><th>Next date</th><th>Sub</th></tr>
-  ${list.map(a=>{const j=jobsOf(a)[0],v=j&&byId('vendors',j.vendor_id),next=a.est_at&&estDay(a)>=today()?'Estimate '+fmtWhen(a.est_at):j&&j.scheduled_date>=today()?'Install '+fmtDate(j.scheduled_date):'';
-   return `<tr class="click" onclick="location.hash='addr/${a.id}'"><td><b>${esc(street(a.address))}</b><br><span class="muted">${esc(a.address.split(',').slice(1).join(',').trim())}</span></td><td>${stagePill(a)}</td><td>${esc(a.name)}</td><td>${a.phone?`<a href="tel:${esc(a.phone)}" onclick="event.stopPropagation()">${esc(a.phone)}</a>`:''}</td><td>${esc(next)}</td><td>${esc(v?.name||'')}</td></tr>`}).join('')||'<tr><td colspan="6" class="muted">No addresses yet.</td></tr>'}
-  </table></div>`);
+  addrs.sort((x,y)=>rank(x)-rank(y)||(x.est_at||'').localeCompare(y.est_at||'')||x.address.localeCompare(y.address));
+  const loose=jobs.filter(j=>!byId('addresses',j.address_id));
+  return `<div class="card scroll"><table><tr><th>Address</th><th>Stage</th><th>Client</th><th>Phone</th><th>Next date</th><th>Sub</th></tr>
+  ${addrs.map(a=>{const js=jobsOf(a),j=js[0],v=j&&byId('vendors',j.vendor_id),next=a.est_at&&estDay(a)>=today()?'Estimate '+fmtWhen(a.est_at):j&&j.scheduled_date>=today()?'Install '+fmtDate(j.scheduled_date):'';
+   return `<tr class="click" onclick="location.hash='addr/${a.id}'"><td><b>${esc(street(a.address))}</b><br><span class="muted">${esc(a.address.split(',').slice(1).join(',').trim())}</span></td><td>${stagePill(a)}</td><td>${esc(a.name)}</td><td>${a.phone?`<a href="tel:${esc(a.phone)}" onclick="event.stopPropagation()">${esc(a.phone)}</a>`:''}</td><td>${esc(next)}</td><td>${esc(v?.name||'')}</td></tr>`}).join('')}
+  ${loose.map(j=>`<tr class="click" onclick="location.hash='job/${j.id}'"><td><b>${esc(street(j.address)||'No address yet')}</b></td><td><span class="pill">${JOB_STATUS[jobStatus(j)]}</span></td><td>${esc(clientName(j.client_id))}</td><td></td><td>${fmtDate(j.scheduled_date)}</td><td>${esc(byId('vendors',j.vendor_id)?.name||'')}</td></tr>`).join('')}
+  ${arch.map(j=>`<tr class="click" onclick="archView('${j.id}')"><td><b>${esc(street(j.address)||'Job')}</b><br><span class="muted">${esc(String(j.address||'').split(',').slice(1).join(',').trim())}</span></td><td><span class="pill">Archived</span></td><td>${esc(clientName(j.client_id))}</td><td></td><td>${fmtDate(j.scheduled_date)}</td><td>${esc(byId('vendors',j.vendor_id)?.name||'')}</td></tr>`).join('')}
+  ${addrs.length+loose.length+arch.length?'':'<tr><td colspan="6" class="muted">No jobs here.</td></tr>'}
+  </table></div>`;
 }
 /* capture what a page would draw, to show it inside the address page */
 let CAP=false;
@@ -713,27 +837,28 @@ function pageAddr(id){
   const a0=byId('addresses',id);if(!a0){location.hash='addresses';return}
   const a=av(a0),c=a.client,docs=docsOf(a),jobs=jobsOf(a),reqs=addrReqs(a),k=curStep(a0),fl=flowOf(a0),inc=i=>fl.stages.includes(i);
   const ests=docs.filter(d=>d.kind==='estimate'),est=ests.find(d=>d.status==='approved')||ests[0],job=jobs[0];
+  const ax=FILT.aest&&FILT.aest.id===id?FILT.aest.doc:null,shown=ax==='new'?null:ests.find(d=>d.id===ax)||est;
   const pick=FILT.ast&&FILT.ast.id===id&&FILT.ast.at===k?FILT.ast.k:k;
   const fu=followups().map((f,i)=>({...f,i})).filter(f=>f.aid===id);
   const upcoming=a.est_at&&estDay(a)>=today();
   const pays=est?S.payments.filter(p=>docs.some(d=>d.id===p.document_id)).sort((x,y)=>(x.pay_date||'').localeCompare(y.pay_date||'')):[];
   const tot=est?docTotals(est).total:0,paid=sum(pays,p=>p.amount);
-  const drawCard=`<div class="card"><div class="row between"><h3 style="margin:0">Gutter drawing</h3><a class="btn ${a.drawing?'ghost':'y'} sm" href="#draw/${id}">${a.drawing?'Edit drawing':'Draw gutters'}</a></div>
+  const drawCard=`<div class="card"><div class="row between"><h3 style="margin:0">Gutter drawing</h3><div class="row" style="gap:6px"><a class="btn ${a.drawing?'ghost':'y'} sm" href="#draw/${id}">${a.drawing?'Edit drawing':'Draw gutters'}</a></div></div>
    ${a.drawing&&a.drawing.c?`<div style="margin-top:10px;max-width:520px">${AGBDraw.html(a.drawing)}</div>`:'<p class="muted">Draw the gutters and downspouts on the aerial photo or a plan PDF. It shows on the estimate.</p>'}</div>`;
   const payCard=est?`<div class="card"><div class="row between"><h3 style="margin:0">Payments on estimate #${est.number}</h3><button class="btn sm y" onclick="addrPay('${est.id}')">Record payment</button></div>
-   <p>Total ${money(tot)} · Deposit ${money(num(est.deposit))} · Paid ${money(paid)} · <b>${paid>=tot-0.005&&tot>0?'Paid in full':'Balance '+money(tot-paid)}</b></p>
-   ${pays.map(p=>`<p class="muted">${fmtDate(p.pay_date)} · ${money(p.amount)}${p.method?' · '+esc(p.method):''}${p.notes?' · '+esc(p.notes):''}</p>`).join('')||'<p class="muted">No payments yet.</p>'}
-   <p><a href="#" onclick="copyText(docLink(byId('documents','${est.id}')));return false">Copy the client's documents link</a> · <a target="_blank" href="${docLink(est)}">open it</a></p></div>`:'<div class="card"><p class="muted">No estimate yet.</p></div>';
+   <div class="facts"><div><span>Total</span>${money(tot)}</div><div><span>Deposit</span>${money(num(est.deposit))}</div><div><span>Paid</span>${money(paid)}</div><div><span>Balance</span>${paid>=tot-0.005&&tot>0?'<span class="pill paid" style="font-weight:700">Paid in full</span>':money(tot-paid)}</div></div>
+   ${pays.length?`<div class="scroll"><table><tr><th>Date</th><th>Amount</th><th>Method</th><th>Notes</th></tr>${pays.map(p=>`<tr><td>${fmtDate(p.pay_date)}</td><td class="mono">${money(p.amount)}</td><td>${esc(p.method||'')}</td><td>${esc(p.notes||'')}</td></tr>`).join('')}</table></div>`:'<p class="muted">No payments yet.</p>'}
+   <p><a href="#" onclick="copyText(docLink(byId('documents','${est.id}')));return false">Copy the client's link</a> &nbsp; <a target="_blank" href="${docLink(est)}">Open the client's page</a></p></div>`:'<div class="card"><p class="muted">No estimate yet.</p></div>';
   const jobHtml=job?capture(()=>pageJob(job.id)):'',jp=jobHtml.split(/<!--INSP-->|<!--PHOTOS-->/);
   const noJob=`<div class="card"><h3>Schedule the install</h3><p class="muted">Makes the job from the signed estimate. Pick the date and sub next.</p><button class="btn y" onclick="newJob(null,'${est?est.id:''}',null,'${id}')">Make the job</button></div>`;
   const apptForm=`<div class="card" style="border-color:var(--yellow)"><h3>${a.est_at?'Change the estimate appointment':'Set the estimate appointment'}</h3>
    <form onsubmit="return estSave(event,'${id}')"><div class="row">
-    <label class="f">Date<input type="date" id="ea_d" value="${a.est_at?new Date(a.est_at).toLocaleDateString('en-CA'):''}" required></label>
+    <label class="f">Date<input type="date" id="ea_d" value="${a.est_at?new Date(a.est_at).toLocaleDateString('en-CA'):FILT.apd?.id===id?FILT.apd.d:''}" required></label>
     <label class="f">Time<input type="time" id="ea_t" step="900" value="${a.est_at?new Date(a.est_at).toTimeString().slice(0,5):'10:00'}" required></label>
     <label class="f" style="flex:1;min-width:220px">Note (gate code, dog, which side)<input id="ea_n" value="${esc(a.est_note||'')}"></label></div>
     <div class="row"><button class="btn y">Save appointment</button>${a.est_at?`<button type="button" class="btn ghost" onclick="estCancel('${id}')">Cancel appointment</button>`:''}</div></form></div>`;
   const views=[
-    /* 0 Lead */ ()=>`<div class="card"><h3>Contact</h3><div class="two">${fld('ac_name','Name',a.name)}${fld('ac_phone','Phone',a.phone,'tel')}${fld('ac_email','Email',a.email,'email')}${fld('ac_addr','Address',a.address)}</div>
+    /* 0 Lead */ ()=>`<div class="card"><h3>Contact</h3><div class="two">${fld('ac_name','Name',a.name)}${fld('ac_phone','Phone',a.phone,'tel')}${fld('ac_email','Email',a.email,'email')}${fld('ac_addr','Address',a.address)}<label class="f">Type<select id="ac_kind">${opts([['homeowner','Homeowner'],['builder','Builder']],c?.kind||'homeowner')}</select></label></div>
       <label class="f">Notes<textarea id="ac_notes">${esc(c?.notes||'')}</textarea></label><button class="btn" onclick="addrSaveContact('${id}')">Save contact</button></div>
       ${reqs.length?`<div class="card"><h3>Where they came from</h3>${reqs.map(r=>`<p>${fmtDate((r.created_at||'').slice(0,10))} · ${esc(r.source||'')}${r.service?' · '+esc(r.service):''} · <span class="muted">${esc(r.message||'')}</span></p>`).join('')}</div>`:''}
       ${inc(1)?apptForm:`<div class="card"><p>No estimate visit for this job. Next: <button class="btn y sm" onclick="addrView('${id}',2)">Make the estimate</button></p></div>`}`,
@@ -741,7 +866,8 @@ function pageAddr(id){
       <p class="muted">${a.est_confirmed_at?'Confirmation texted '+fmtDate(a.est_confirmed_at.slice(0,10)):'<b class="neg">Confirmation not sent yet</b>'}${a.est_reminded_at?' · Reminder texted':''}</p>
       <div class="row"><button class="btn y sm" onclick="estText('${id}','confirm')" ${a.phone?'':'disabled'}>Text confirmation</button><button class="btn ghost sm" onclick="estText('${id}','remind')" ${a.phone?'':'disabled'}>Text reminder</button></div>
       <p class="muted" style="max-width:680px;margin-top:10px">Confirmation text: "${esc(estConfirmMsg(a))}"</p></div>`:''}${apptForm}${drawCard}`,
-    /* 2 Estimate */ ()=>`${tplBar(a)}${drawCard}<div class="embed">${capture(()=>est?pageDoc(est.id):pageDoc('new-estimate',id))}</div>`,
+    /* 2 Estimate */ ()=>`${ests.length?`<div class="row" style="gap:6px;margin-bottom:12px">${ests.map(d=>`<button class="btn sm ${shown&&shown.id===d.id?'':'ghost'}" onclick="FILT.aest={id:'${id}',doc:'${d.id}'};route()">#${d.number} · ${money(docTotals(d).total)} · ${esc(docStatus(d))}</button>`).join('')}<button class="btn sm ${shown?'ghost':''}" onclick="FILT.aest={id:'${id}',doc:'new'};DOC=null;route()">+ New estimate</button></div>`:''}
+      ${drawCard}<div class="embed">${capture(()=>shown?pageDoc(shown.id):pageDoc('new-estimate',id))}</div>`,
     /* 3 Signed */ ()=>`${est?`<div class="card"><h3>Estimate #${est.number}: ${esc(docStatus(est))}</h3><p class="muted">${est.approved_at?`Signed online${est.approved_name?' by '+esc(est.approved_name):''} on ${fmtDate(est.approved_at.slice(0,10))}.`:est.status==='approved'?'Marked approved.':'Not signed yet. Text the estimate from the Estimate step.'}</p></div>`:''}
       ${payCard}${job?'':noJob}`,
     /* 4 Scheduled */ ()=>job?`<div class="embed ej">${jp[0]}</div>`:noJob,
@@ -752,20 +878,44 @@ function pageAddr(id){
       ${job&&job.review_requested_at?`<p>Review asked ${fmtDate(job.review_requested_at.slice(0,10))}.</p>`:''}</div>
       ${doneOn(a0)?'':`<div class="card"><h3>Close the job</h3><p class="muted">${paidOn(a0)?`Closes by itself on ${fmtDate(addDays(paidOn(a0),7))}, 7 days after the final payment.`:'Closes by itself 7 days after it is paid in full.'}</p><button class="btn ghost" onclick="addrClose('${id}',true)">Close now</button></div>`}`
   ];
-  shell('addresses',`<p><a href="#addresses">‹ All addresses</a></p>
-  <div class="row between"><div><h1 style="margin-bottom:4px">${esc(street(a.address))}</h1><p class="muted" style="margin:0 0 6px">${esc(a.address)} · <a target="_blank" href="https://maps.google.com/?q=${encodeURIComponent(a.address)}">map</a></p>${stagePill(a)}</div>
-   <div style="text-align:right"><b>${esc(a.name||'No name yet')}</b>${c?'':' <span class="muted">(lead)</span>'}<br>${a.phone?`<a href="tel:${esc(a.phone)}">${esc(a.phone)}</a> · <a href="${smsHref(a.phone,'')}">Text</a>`:'<span class="muted">No phone</span>'}
+  shell('addresses',`<p><a href="#jobs">‹ All jobs</a></p>
+  <div class="row between"><div><h1 style="margin-bottom:4px">${esc(street(a.address))}</h1><p class="muted" style="margin:0 0 6px">${esc(a.address)} · <a target="_blank" href="https://maps.google.com/?q=${encodeURIComponent(a.address)}">map</a></p><div class="row" style="gap:6px">${stagePill(a)}${doneOn(a0)?'':`<button class="btn sm ghost" onclick="if(confirm('Close this job? It moves out of Incomplete and stays under All.'))addrClose('${id}',true)">Close job</button>`}</div></div>
+   <div class="who2"><b>${esc(a.name||'No name yet')}</b>${c?'':' <span class="muted">(lead)</span>'}<br>${a.phone?`<a href="tel:${esc(a.phone)}">${esc(a.phone)}</a> · <a href="${smsHref(a.phone,'')}">Text</a>`:'<span class="muted">No phone</span>'}
     <br><span class="muted">Sub: ${esc(job&&byId('vendors',job.vendor_id)?.name||'none yet')}</span>
     ${c&&S.addresses.filter(x=>x.client_id===c.id).length>1?`<br><span class="muted">Also: ${S.addresses.filter(x=>x.client_id===c.id&&x.id!==id).map(x=>`<a href="#addr/${x.id}">${esc(street(x.address))}</a>`).join(', ')}</span>`:''}</div></div>
-  <div class="card" style="padding:12px"><div class="row" style="gap:4px;flex-wrap:nowrap;overflow-x:auto">${STAGES.map((s,i)=>!inc(i)?'':`<button onclick="addrView('${id}',${i})" style="flex:1;min-width:84px;cursor:pointer;text-align:center;padding:9px 4px;border-radius:5px;font:700 13px Barlow,sans-serif;border:2px solid ${i===pick?'#10243E':'transparent'};background:${i<k?'#10243E':i===k?'#FFC629':'#EEF1F5'};color:${i<k?'#fff':'#10243E'}">${i<k?'✓ ':''}${s}</button>`).join('')}</div>
-   ${pick!==k?`<p class="muted" style="margin:10px 0 0">Looking at <b>${STAGES[pick]}</b>. The job is at <b>${STAGES[k]}</b>. <a href="#" onclick="addrView('${id}',${k});return false">Back to the current step</a></p>`:''}<p class="muted" style="margin:8px 0 0;font-size:13px">${fl===FLOW_PRESETS.builder?'Builder steps':fl===FLOW_PRESETS.homeowner?'Homeowner steps':'Custom steps'} · deposit ${num(fl.deposit_pct)}% · <a href="#" onclick="flowEdit('${id}');return false">Edit steps</a></p></div>
+  <div class="card" style="padding:12px;margin-top:14px"><div class="steps">${STAGES.map((s,i)=>!inc(i)?'':`<button onclick="addrView('${id}',${i})" ${i===pick?'aria-current="step"':''} style="border-color:${i===pick?'#10243E':'transparent'};background:${i<k?'#10243E':i===k?'#FFC629':'#EEF1F5'};color:${i<k?'#fff':'#10243E'}">${i<k?'✓ ':''}${s}</button>`).join('')}</div>
+   ${pick!==k?`<p class="muted" style="margin:10px 0 0">This job is at <b>${STAGES[k]}</b>. <a href="#" onclick="addrView('${id}',${k});return false">Go to that step</a></p>`:''}<p class="muted" style="margin:8px 0 0;font-size:13px">${fl===FLOW_PRESETS.builder?'Builder steps':fl===FLOW_PRESETS.homeowner?'Homeowner steps':'Custom steps'}, ${num(fl.deposit_pct)}% deposit. <a href="#" onclick="flowEdit('${id}');return false">Edit steps</a></p></div>
   ${fu.length?`<div class="card" style="border-color:var(--yellow)"><h3>Messages to send</h3>${fu.map(f=>`<p><b>${f.kind}</b>: ${f.what} <button class="btn sm y" onclick="sendFU(${f.i},'text')" ${a.phone?'':'disabled'}>Text</button> <button class="btn sm ghost" onclick="sendFU(${f.i},'skip')">Skip</button></p>`).join('')}</div>`:''}
-  ${doneOn(a0)?`<div class="card" style="border-color:#5B6B80"><b>Done</b> since ${fmtDate(doneOn(a0))}. It's off the active list; the 6-month and 1-year texts still go out. <button class="btn sm ghost" onclick="addrClose('${id}',false)">Reopen</button></div>`:''}
+  ${doneOn(a0)?`<div class="card" style="border-color:#5B6B80"><b>Done</b> since ${fmtDate(doneOn(a0))}. ${addrLive(a0)?'It stays on Incomplete because a visit is still scheduled.':'It shows under All, not Incomplete.'} The 6-month and 1-year texts still go out. <button class="btn sm ghost" onclick="addrClose('${id}',false)">Reopen</button></div>`:''}
   <h2 style="margin:18px 0 8px">${STAGES[pick]}</h2>
-  ${views[pick]()}`);
+  ${views[pick]()}
+  ${addrPhotoCard(id,docs,jobs,pick===5&&job?job.id:null)}
+  ${jobs.length>1?`<div class="card"><h3>Other visits here</h3>${jobs.slice(1).map(j=>`<p><a href="#job/${j.id}">${fmtDate(j.scheduled_date)||'No date'}</a> · ${JOB_STATUS[jobStatus(j)]} · ${esc(byId('vendors',j.vendor_id)?.name||'no sub')}</p>`).join('')}</div>`:''}`);
   if(pick===2)docRecalc();
-  const ph=S.photos.filter(p=>(p.document_id&&docs.some(d=>d.id===p.document_id))||(p.job_id&&jobs.some(j=>j.id===p.job_id)));
+  const ph=addrPhotos(id,docs,jobs);
   if(ph.length)loadPhotoUrls(ph);
+}
+/* every photo for an address in one place, from the first visit to the finished job */
+const addrPhotos=(id,docs,jobs)=>S.photos.filter(p=>p.address_id===id||(p.document_id&&docs.some(d=>d.id===p.document_id))||(p.job_id&&jobs.some(j=>j.id===p.job_id))).sort((a,b)=>(a.created_at||'').localeCompare(b.created_at||''));
+const photoGroup=p=>p.kind==='Before'?'Before':p.kind==='Other'?'Other':'After';
+function addrPhotoCard(id,docs,jobs,skipJob){
+  const ph=addrPhotos(id,docs,jobs).filter(p=>!skipJob||p.job_id!==skipJob),pk=FILT.phk||'Before';
+  return `<div class="card"><div class="row between"><h3 style="margin:0">Photos</h3><div class="row"><select onchange="FILT.phk=this.value">${opts([['Before','Before'],['After','After'],['Other','Other (only we see it)']],pk)}</select>
+    <label class="btn sm y">Add photos<input type="file" accept="image/*" multiple style="display:none" onchange="addrPhotoAdd('${id}',this.files)"></label></div></div>
+   <p class="muted">The client sees Before photos on their link, and After photos once they're paid in full.${skipJob?" This install's photos are above.":''}</p>
+   ${['Before','After','Other'].map(g=>{const L=ph.filter(p=>photoGroup(p)===g);return L.length?`<h3 style="margin-top:14px">${g}</h3><div class="ph-grid">${L.map(p=>`<div class="ph"><a target="_blank" data-ph="${p.id}"><img data-ph="${p.id}" alt="${g} photo"></a>
+     <div class="muted">${p.source==='owner'?'by us':'by sub'} · ${fmtDate((p.created_at||'').slice(0,10))}${p.passed===true?` · <span class="pos">✓ at the house</span>`:p.passed===false?` · <span class="neg">✗ ${fmtDist(p.distance_m)} away</span>`:''}</div>
+     <div class="row between"><label class="muted"><input type="checkbox" ${p.marketing?'checked':''} onchange="upd('photos','${p.id}',{marketing:this.checked}).then(()=>toast(this.checked?'Added to marketing photos':'Removed'))"> Marketing</label><button class="btn sm ghost" onclick="doArchive('photos','${p.id}','photo')">Archive</button></div></div>`).join('')}</div>`:''}).join('')||'<p class="muted">No photos yet.</p>'}</div>`;
+}
+async function addrPhotoAdd(id,files){
+  files=[...(files||[])];if(!files.length)return;
+  const a=byId('addresses',id),kind=FILT.phk||'Before',ests=docsOf(a).filter(d=>d.kind==='estimate'),est=ests.find(d=>d.status==='approved')||ests[0],job=jobsOf(a)[0];
+  toast('Saving '+files.length+' photo'+(files.length>1?'s':'')+'…');
+  try{for(const f of files){let path;
+    if(MODE==='supabase'){const blob=await shrinkPhoto(f,2000,.85);path=`addr-${id}/${uid()}.jpg`;const {error}=await sb.storage.from('job-photos').upload(path,blob,{contentType:'image/jpeg'});if(error)throw error}
+    else path=await blobToDataUrl(await shrinkPhoto(f,700,.6));
+    await ins('photos',{address_id:id,client_id:a.client_id||null,document_id:kind==='Before'?est?.id||null:null,job_id:kind==='After'?job?.id||null:null,kind,path,source:'owner'})}
+    toast('Photos saved');route()}catch(e){toast(e.message,true)}
 }
 function flowEdit(id){
   const a=byId('addresses',id),c=byId('clients',a.client_id),fl=flowOf(a);
@@ -786,34 +936,38 @@ async function flowSave(id,reset){
     closeModal();toast('Steps saved');route();
   }catch(e){toast(e.message,true)}
 }
-/* model templates: line items, notes, drawing, scope and sub price saved once, reused on every lot of that model */
-function tplBar(a){
-  const T=[...S.templates].sort((x,y)=>(y.client_id===a.client_id)-(x.client_id===a.client_id)||x.name.localeCompare(y.name));
-  return `<div class="card"><div class="row between"><h3 style="margin:0">Template${a.template_id&&byId('templates',a.template_id)?': '+esc(byId('templates',a.template_id).name):''}</h3>
-   <div class="row"><select id="tpl_pick">${opts(T.map(t=>[t.id,t.name+(t.client_id&&t.client_id!==a.client_id?' ('+esc(clientName(t.client_id))+')':'')]),'',T.length?'Pick a template':'No templates yet')}</select>
-   <button class="btn sm y" onclick="tplApply('${a.id}',$('#tpl_pick').value)" ${T.length?'':'disabled'}>Use it</button><button class="btn sm ghost" onclick="tplSave('${a.id}')">Save this as a template</button></div></div>
-   <p class="muted" style="margin:6px 0 0">For repeat models: fills the line items, notes, drawing, scope and sub price. Change anything after.</p></div>`;
+/* ---------- TEMPLATES: a saved estimate. It also remembers the sub's scope and price, for when the job gets scheduled ---------- */
+const tplSameItems=(t,d)=>{const f=L=>JSON.stringify((L||[]).map(i=>[i.desc,num(i.qty)]));return f(t.items)===f(d.items)};
+function tplMenu(aid){
+  const a=byId('addresses',aid),T=[...S.templates].sort((x,y)=>(y.client_id===a.client_id)-(x.client_id===a.client_id)||x.name.localeCompare(y.name));
+  modal(`<h2>Estimate template</h2>
+   ${T.length?`<label class="f">Start from<select id="tp_pick">${opts(T.map(t=>[t.id,t.name]),T.length===1?T[0].id:'','Pick a template')}</select></label><p class="muted"><a href="#templates" onclick="closeModal()">Rename or archive templates</a></p>`:'<p class="muted">No templates yet. Fill in an estimate, then save it here to reuse on the next one.</p>'}
+   <div class="mact"><button class="btn ghost" onclick="closeModal()">Cancel</button><button class="btn ${T.length?'ghost':'y'}" onclick="tplSaveForm('${aid}')">Save this estimate as a template</button>${T.length?`<button class="btn y" onclick="tplUse('${aid}',$('#tp_pick').value)">Use template</button>`:''}</div>`);
 }
-async function tplApply(aid,tid){
-  const t=byId('templates',tid),a=byId('addresses',aid);if(!t||!DOC){toast('Pick a template',true);return}
+async function tplUse(aid,tid){
+  const t=byId('templates',tid),a=byId('addresses',aid);if(!t){toast('Pick a template',true);return}
+  if(!DOC||(DOC.items.length&&!confirm('Replace the line items on this estimate?')))return;
   DOC.items=JSON.parse(JSON.stringify(t.items||[]));if(t.notes)DOC.notes=t.notes;
   const pc=num(flowOf(a).deposit_pct);DOC.deposit=pc?Math.round(docTotals(DOC).total*pc)/100:0;
-  const patch={template_id:t.id};if(t.drawing&&!a.drawing)patch.drawing=t.drawing;if(t.flow&&!a.flow)patch.flow=t.flow;
-  try{await upd('addresses',aid,patch);toast('Template filled in. Check it, then Save.');route()}catch(e){toast(e.message,true)}
+  try{await upd('addresses',aid,{template_id:t.id});closeModal();toast('Filled in. Check it, then Save.');route()}catch(e){toast(e.message,true)}
 }
-async function tplSave(aid){
-  const a=byId('addresses',aid),j=jobsOf(a)[0];if(!DOC||!DOC.items.length){toast('Add line items first',true);return}
-  const name=prompt('Template name (for example: Coastal Homes, The Aspen)',a.template_id?byId('templates',a.template_id)?.name:'');if(!name)return;
-  const row={name:name.trim(),client_id:a.client_id||null,items:DOC.items.map(i=>({desc:i.desc,qty:num(i.qty),unit:i.unit,price:num(i.price)})),notes:DOC.notes||'',drawing:a.drawing||null,flow:a.flow||null,scope:j?.scope||'',sub_price:num(j?.sub_price)};
-  try{const ex=S.templates.find(t=>t.name.toLowerCase()===row.name.toLowerCase());
-    const t=ex&&confirm(`Replace the template "${ex.name}"?`)?await upd('templates',ex.id,row):await ins('templates',row);
-    await upd('addresses',aid,{template_id:t.id});toast('Template saved');route()}catch(e){toast(e.message,true)}
+function tplSaveForm(aid){
+  if(!DOC||!DOC.items.length){toast('Add line items first',true);return}
+  const a=byId('addresses',aid),d=DOC,j=jobsOf(a)[0];
+  formModal('Save as template',[{k:'name',label:'Template name (for example: Coastal Homes, The Aspen)',req:true,def:byId('templates',a.template_id)?.name}],null,async v=>{
+    const row={name:v.name.trim(),client_id:a.client_id||null,items:d.items.map(i=>({desc:i.desc,qty:num(i.qty),unit:i.unit,price:num(i.price)})),notes:d.notes||''};
+    const ex=S.templates.find(t=>t.name.toLowerCase()===row.name.toLowerCase());
+    if(ex&&!confirm(`Replace the template "${ex.name}"?`))throw new Error('Pick a different name');
+    const u=byId('templates',a.template_id),src=j&&(j.scope||num(j.sub_price))?j:u&&tplSameItems(u,d)?u:null;if(src){row.scope=src.scope||'';row.sub_price=num(src.sub_price)}
+    const t=ex?await upd('templates',ex.id,row):await ins('templates',row);
+    await upd('addresses',aid,{template_id:t.id});toast('Template saved');
+  });
 }
 function pageTemplates(){
-  shell('templates',`<h1>Templates</h1><p class="muted">Save one from an address's Estimate step. Using it on a new lot fills the estimate, drawing, scope and sub price.</p>
-  <div class="card scroll"><table><tr><th>Name</th><th>Builder</th><th class="r">Estimate</th><th class="r">Sub price</th><th>Drawing</th><th>Used on</th><th></th></tr>
-  ${[...S.templates].sort((x,y)=>x.name.localeCompare(y.name)).map(t=>{const used=S.addresses.filter(a=>a.template_id===t.id);return `<tr><td><b>${esc(t.name)}</b></td><td>${esc(clientName(t.client_id))}</td><td class="r mono">${money(docTotals({items:t.items||[],discount:0,tax_rate:0}).total)}</td><td class="r mono">${money(num(t.sub_price))}</td><td>${t.drawing?'Yes':''}</td>
-   <td>${used.map(a=>`<a href="#addr/${a.id}">${esc(street(a.address))}</a>`).join(', ')}</td><td class="r"><button class="btn sm ghost" onclick="tplRename('${t.id}')">Rename</button> <button class="btn sm red" onclick="doArchive('templates','${t.id}','template')">Archive</button></td></tr>`}).join('')||'<tr><td colspan="7" class="muted">No templates yet.</td></tr>'}</table></div>`);
+  shell('templates',`<p><a href="#jobs">‹ All jobs</a></p><h1>Estimate templates</h1>
+  <div class="card scroll"><table><tr><th>Name</th><th>Client</th><th class="r">Estimate</th><th class="r">Sub price</th><th>Used on</th><th></th></tr>
+  ${[...S.templates].sort((x,y)=>x.name.localeCompare(y.name)).map(t=>`<tr><td><b>${esc(t.name)}</b></td><td>${esc(clientName(t.client_id))}</td><td class="r mono">${money(docTotals({items:t.items||[],discount:0,tax_rate:0}).total)}</td><td class="r mono">${num(t.sub_price)?money(num(t.sub_price)):''}</td>
+   <td>${S.addresses.filter(a=>a.template_id===t.id).map(a=>`<a href="#addr/${a.id}">${esc(street(a.address))}</a>`).join(', ')}</td><td class="r" style="white-space:nowrap"><button class="btn sm ghost" onclick="tplRename('${t.id}')">Rename</button> <button class="btn sm red" onclick="doArchive('templates','${t.id}','template')">Archive</button></td></tr>`).join('')||'<tr><td colspan="6" class="muted">No templates yet. Save one from the Template button on any estimate.</td></tr>'}</table></div>`);
 }
 async function tplRename(id){const t=byId('templates',id),n=prompt('New name',t.name);if(!n)return;try{await upd('templates',id,{name:n.trim()});route()}catch(e){toast(e.message,true)}}
 /* ---------- HOME: today, what needs you, active jobs, money ---------- */
@@ -836,19 +990,19 @@ function pageHomeDash(){
   const tile=(l,v,sub)=>`<div class="card" style="flex:1;min-width:170px;margin:0"><div class="muted" style="font-size:12px;text-transform:uppercase;letter-spacing:.06em">${l}</div><div style="font:700 28px 'Barlow Condensed',sans-serif;color:#10243E">${v}</div>${sub?`<div class="muted" style="font-size:13px">${sub}</div>`:''}</div>`;
   const line=(href,txt)=>`<p><a href="${href}">${txt}</a></p>`;
   const addrOfJob=j=>j.address_id?'#addr/'+j.address_id:'#job/'+j.id;
-  const needs=[newLeads.length?line('crm/',`${newLeads.length} new lead${newLeads.length>1?'s':''}`):'',fu.length?line('#addresses',`${fu.length} text${fu.length>1?'s':''} to send`):'',
+  const needs=[newLeads.length?line('#addresses',`${newLeads.length} new lead${newLeads.length>1?'s':''}`):'',fu.length?line('#addresses',`${fu.length} text${fu.length>1?'s':''} to send`):'',
     ...toApprove.map(j=>line(addrOfJob(j),`Photos in: approve the sub at ${esc(street(j.address))}`)),...toInspect.map(j=>line(addrOfJob(j),`Inspect ${esc(street(j.address))}`))].join('');
   shell('home',`<h1>${new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})}</h1>
   <div class="row" style="gap:12px;align-items:stretch;margin-bottom:14px">${tile('Gross profit · month to date',money(cashMo-subMo),`minus ${money(subMo)} subs`)}${tile('Gross profit · year to date',money(rev-subCost),`minus ${money(subCost)} subs`)}</div>
   <div class="two"><div class="card"><h3>Today</h3>${visits.map(a=>line('#addr/'+a.id,`${fmtTime(a.est_at)} estimate · ${esc(street(a.address))}`)).join('')}${installs.map(j=>line(addrOfJob(j),`Install · ${esc(street(j.address))} · ${esc(byId('vendors',j.vendor_id)?.name||'no sub')}`)).join('')||(visits.length?'':'<p class="muted">Nothing scheduled today.</p>')}</div>
-   <div class="card" style="border-color:${needs?'var(--yellow)':'var(--line)'}"><h3>Needs you</h3>${needs||'<p class="muted">All caught up.</p>'}</div></div>
+   <div class="card" style="border-color:${needs?'var(--yellow)':'var(--line)'}"><h3>Needs you</h3><div class="list-links">${needs||'<p class="muted">All caught up.</p>'}</div></div></div>
   <div class="card"><h3>Active jobs</h3><div class="row" style="gap:6px">${STAGES.map((s,i)=>`<a href="#addresses" onclick="FILT.astage=${i};FILT.adone='active'" style="flex:1;min-width:90px;text-align:center;padding:10px 4px;border-radius:6px;background:${counts[i]?'#10243E':'#EEF1F5'};color:${counts[i]?'#fff':'#5B6B80'};text-decoration:none"><div style="font:700 26px 'Barlow Condensed',sans-serif">${counts[i]}</div><div style="font-size:12px;font-weight:700">${s}</div></a>`).join('')}</div></div>`);
 }
 async function addrClose(id,on){try{await upd('addresses',id,on?{closed_at:new Date().toISOString(),reopened_at:null}:{closed_at:null,reopened_at:new Date().toISOString()});toast(on?'Job closed':'Reopened');route()}catch(e){toast(e.message,true)}}
 function addrPay(docId){DOC=JSON.parse(JSON.stringify(byId('documents',docId)));payForm()}
 async function addrSaveContact(id){
   const a=av(byId('addresses',id)),v=k=>$('#ac_'+k).value.trim();
-  const row={name:v('name'),phone:v('phone'),email:v('email'),notes:v('notes'),address:v('addr')||a.address};
+  const row={name:v('name'),kind:$('#ac_kind').value,phone:v('phone'),email:v('email'),notes:v('notes'),address:v('addr')||a.address};
   if(!row.name){toast('Add a name',true);return}
   try{
     if(a.client)await upd('clients',a.client.id,row);
@@ -1050,8 +1204,8 @@ function subAddForm(){
       setTimeout(()=>{subView(r.id);toast('Added. Tap Text setup link to send it.')},60)});
 }
 function vendorForm(v){
-  formModal(v?'Edit vendor / sub':'New vendor / sub',[
-    {k:'name',label:'Name',req:true},{k:'kind',label:'Type',type:'select',options:['Vendor','Subcontractor'],def:'Vendor'},
+  formModal(v?'Edit vendor':'New supplier',[
+    {k:'name',label:'Name',req:true},{k:'kind',label:'Type',type:'select',options:[['Vendor','Supplier'],['Subcontractor','Subcontractor']],def:'Vendor'},
     {k:'phone',label:'Phone'},{k:'email',label:'Email'},
     {k:'is_1099',label:'Gets a 1099 (subs and other non-corporate service providers)',type:'checkbox'},
     {k:'w9_on_file',label:'W-9 on file',type:'checkbox'},{k:'notes',label:'Notes',type:'textarea'}],v,
@@ -1167,14 +1321,19 @@ function vendorPaid(vid,year){
   const direct=-sum(S.transactions.filter(t=>t.vendor_id===vid&&!t.bill_id&&(t.txn_date||'').startsWith(year)),t=>t.amount);
   return r2(bills+direct);
 }
-function pageBills(mode){
-  const VENDTBL=()=>{const yr=thisYear();return `  <div class="card scroll"><table><tr><th>Name</th><th>Type</th><th>Phone</th><th>1099</th><th>W-9</th><th class="r">Paid ${yr}</th></tr>
-  ${[...S.vendors].sort((a,b)=>a.name.localeCompare(b.name)).map(v=>`<tr class="click" onclick="${v.kind==='Subcontractor'?`subView('${v.id}')`:`vendorForm(byId('vendors','${v.id}'))`}"><td><b>${esc(v.name)}</b></td><td>${esc(v.kind||'')}${v.kind==='Subcontractor'?' '+subStatusPill(v):''}</td><td>${esc(v.phone||'')}</td><td>${v.is_1099?'Yes':''}</td><td>${v.is_1099?(v.w9_on_file?'<span class="pill paid">on file</span>':'<span class="pill overdue">missing</span>'):''}</td><td class="r mono">${money(vendorPaid(v.id,yr))}</td></tr>`).join('')||'<tr><td colspan="6" class="muted">No vendors yet.</td></tr>'}
-  </table></div>`};
+function pageVendors(){
+  const yr=thisYear(),k=FILT.vk||'',q=(FILT.vq||'').toLowerCase();
+  const L=S.vendors.filter(v=>(!k||(v.kind==='Subcontractor')===(k==='sub'))&&(!q||[v.name,v.phone,v.email].join(' ').toLowerCase().includes(q))).sort((a,b)=>a.name.localeCompare(b.name));
+  shell('vendors',`<div class="row between"><h1>Vendors</h1><div class="row"><input placeholder="Search name or phone" value="${esc(FILT.vq||'')}" onchange="FILT.vq=this.value;route()"><button class="btn ghost" onclick="vendorForm()">+ Supplier</button><button class="btn y" onclick="subAddForm()">+ Sub</button></div></div>
+  <div class="seg" style="margin:10px 0 12px">${[['','All'],['sub','Subs'],['sup','Suppliers']].map(([v,l])=>`<button class="${k===v?'on':''}" onclick="FILT.vk='${v}';route()">${l}</button>`).join('')}</div>
+  ${subExpiringHtml()}
+  <div class="card scroll"><table><tr><th>Name</th><th>Type</th><th>Phone</th><th>1099</th><th>W-9</th><th class="r">Paid ${yr}</th></tr>
+  ${L.map(v=>`<tr class="click" onclick="${v.kind==='Subcontractor'?`subView('${v.id}')`:`vendorForm(byId('vendors','${v.id}'))`}"><td><b>${esc(v.name)}</b></td><td>${v.kind==='Subcontractor'?'Sub '+subStatusPill(v):'Supplier'}</td><td>${esc(v.phone||'')}</td><td>${v.is_1099?'Yes':''}</td><td>${v.is_1099?(v.w9_on_file?'<span class="pill paid">on file</span>':'<span class="pill overdue">missing</span>'):''}</td><td class="r mono">${money(vendorPaid(v.id,yr))}</td></tr>`).join('')||'<tr><td colspan="6" class="muted">No vendors here.</td></tr>'}
+  </table></div>`);
+}
+function pageBills(){
   const show=FILT.bills||'open';
-  const yr=thisYear();
   const bills=S.bills.filter(b=>show==='all'||(show==='open'?b.status!=='paid':b.status==='paid')).sort((a,b)=>(a.due_date||'').localeCompare(b.due_date||''));
-  if(mode==='subs')return shell('subs',`<div class="row between"><h1>Subcontractors</h1><div class="row"><button class="btn ghost" onclick="vendorForm()">+ Vendor</button><button class="btn y" onclick="subAddForm()">+ Add sub</button></div></div>${subExpiringHtml()}${VENDTBL()}`);
   shell('bills',`<div class="row between"><h1>Bills</h1><div class="row"><select onchange="FILT.bills=this.value;route()">${opts([['open','Open bills'],['paid','Paid bills'],['all','All bills']],show)}</select><button class="btn y" onclick="billForm()">+ Bill</button></div></div>
   <div class="card scroll"><table><tr><th>Vendor</th><th>Bill #</th><th>Date</th><th>Due</th><th>Category</th><th class="r">Amount</th><th>Status</th><th></th></tr>
   ${bills.map(b=>{const late=b.status!=='paid'&&b.due_date&&b.due_date<today();return `<tr><td class="click" onclick="billForm(byId('bills','${b.id}'))"><b>${esc(byId('vendors',b.vendor_id)?.name||'')}</b></td><td>${esc(b.bill_number||'')}</td><td>${fmtDate(b.bill_date)}</td><td>${fmtDate(b.due_date)}</td><td>${esc(b.category||'')}</td><td class="r mono">${money(b.amount)}</td>
@@ -1505,54 +1664,51 @@ function distM(a,b,c,d){if([a,b,c,d].some(x=>x===null||x===undefined||x===''))re
 const fmtDist=m=>m===null||m===undefined?'no location':m<1000?Math.round(m*3.281)+' ft':(m/1609).toFixed(1)+' mi';
 async function copyText(t){try{await navigator.clipboard.writeText(t);toast('Link copied')}catch(e){prompt('Copy this link:',t)}}
 
-/* calendar */
-function pageJobs(){
+/* calendar view of the jobs page */
+function calHtml({addrs,jobs,arch}){
   const ym=FILT.ym||today().slice(0,7);const [Y,M]=ym.split('-').map(Number);
   const first=new Date(Y,M-1,1),start=new Date(first);start.setDate(1-first.getDay());
-  const sub=FILT.jsub||'';
-  const jobs=S.jobs.filter(j=>!sub||j.vendor_id===sub);
   const show=FILT.jshow||{inv:true,bills:true};
   const days=[];for(let i=0;i<42;i++){const d=new Date(start);d.setDate(start.getDate()+i);days.push(d.toLocaleDateString('en-CA'))}
+  const tog=(k,l)=>`<label class="muted"><input type="checkbox" ${show[k]?'checked':''} onchange="FILT.jshow={...(FILT.jshow||{inv:true,bills:true}),${k}:this.checked};route()"> ${l}</label>`;
+  const chip=(j,extra='')=>`<div class="cal-j" draggable="true" ondragstart="event.dataTransfer.setData('text',this.dataset.id)" data-id="${j.id}" onclick="event.stopPropagation();openJob('${j.id}')" style="border-left-color:${JOB_COLOR[jobStatus(j)]};${extra}" title="${esc(JOB_STATUS[jobStatus(j)])}">${esc(street(j.address)||clientName(j.client_id)||'Job')}<small>${esc(byId('vendors',j.vendor_id)?.name||'no sub')}</small></div>`;
   const cell=d=>{
-    const js=jobs.filter(j=>j.scheduled_date===d);
     const inv=show.inv?S.documents.filter(x=>x.kind==='invoice'&&x.due_date===d&&['sent','partial','overdue'].includes(docStatus(x))):[];
     const bl=show.bills?S.bills.filter(b=>b.due_date===d&&b.status!=='paid'):[];
-    const ea=S.addresses.filter(c=>c.est_at&&estDay(c)===d).sort((a,b)=>a.est_at.localeCompare(b.est_at));
-    return `<div class="cal-d ${d.slice(0,7)!==ym?'out':''} ${d===today()?'today':''}" ondragover="event.preventDefault()" ondrop="dropJob(event,'${d}')" ondblclick="newJob('${d}')">
-      <div class="cal-n">${+d.slice(8)}</div>
+    const ea=addrs.filter(c=>c.est_at&&estDay(c)===d).sort((a,b)=>a.est_at.localeCompare(b.est_at));
+    return `<div class="cal-d ${d.slice(0,7)!==ym?'out':''} ${d===today()?'today':''} ${ea.length||jobs.some(j=>j.scheduled_date===d)||arch.some(j=>j.scheduled_date===d)||inv.length||bl.length?'':'none'}" ondragover="event.preventDefault()" ondrop="dropJob(event,'${d}')" ondblclick="addrForm('${d}')">
+      <div class="cal-n"><span class="cal-short">${+d.slice(8)}</span><span class="cal-long">${new Date(d+'T12:00').toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric'})}${d===today()?' (today)':''}</span></div>
       ${ea.map(c=>`<div class="cal-j" onclick="event.stopPropagation();location.hash='addr/${c.id}'" style="border-left-color:#FFC629;background:#FFF6D6" title="Estimate appointment">${fmtTime(c.est_at)} Estimate<small>${esc(street(c.address))}</small></div>`).join('')}
-      ${js.map(j=>{const s=jobStatus(j);return `<div class="cal-j" draggable="true" ondragstart="event.dataTransfer.setData('text',this.dataset.id)" data-id="${j.id}" onclick="location.hash='job/${j.id}'" style="border-left-color:${JOB_COLOR[s]}" title="${esc(JOB_STATUS[s])}">${esc(street(j.address)||clientName(j.client_id)||'Job')}<small>${esc(byId('vendors',j.vendor_id)?.name||'no sub')}</small></div>`}).join('')}
+      ${jobs.filter(j=>j.scheduled_date===d).map(j=>chip(j)).join('')}
+      ${arch.filter(j=>j.scheduled_date===d).map(j=>`<div class="cal-j gone" onclick="event.stopPropagation();archView('${j.id}')" title="Archived">${esc(street(j.address)||'Job')}<small>archived</small></div>`).join('')}
       ${inv.map(x=>`<div class="cal-m" onclick="location.hash='doc/${x.id}'">$ Inv #${x.number} due ${money(docTotals(x).bal)}</div>`).join('')}
       ${bl.map(b=>`<div class="cal-m red" onclick="location.hash='bills'">Pay ${esc(byId('vendors',b.vendor_id)?.name||'')} ${money(b.amount)}</div>`).join('')}
     </div>`};
   const shift=n=>{const d=new Date(Y,M-1+n,1);return d.toLocaleDateString('en-CA').slice(0,7)};
-  const unsched=S.jobs.filter(j=>!j.scheduled_date&&j.status!=='canceled');
-  const waiting=S.jobs.filter(j=>j.status==='submitted');
-  shell('jobs',`<div class="row between"><h1>Jobs</h1><div class="row">
-    <select onchange="FILT.jsub=this.value;route()">${opts(S.vendors.filter(v=>v.kind==='Subcontractor').map(v=>[v.id,v.name]),sub,'All subs')}</select>
-    <label class="muted"><input type="checkbox" ${show.inv?'checked':''} onchange="FILT.jshow={...(FILT.jshow||{inv:true,bills:true}),inv:this.checked};route()"> Invoices due</label>
-    <label class="muted"><input type="checkbox" ${show.bills?'checked':''} onchange="FILT.jshow={...(FILT.jshow||{inv:true,bills:true}),bills:this.checked};route()"> Bills due</label>
-    <button class="btn y" onclick="newJob(today())">+ Job</button></div></div>
-  ${waiting.length?`<div class="card" style="border-color:var(--yellow)"><b>${waiting.length} job${waiting.length===1?'':'s'} waiting for your approval:</b> ${waiting.map(j=>`<a href="#job/${j.id}">${esc(street(j.address)||clientName(j.client_id))}</a>`).join(', ')}</div>`:''}
-  <div class="row between" style="margin-bottom:8px"><button class="btn ghost sm" onclick="FILT.ym='${shift(-1)}';route()">‹ Prev</button>
+  const undated=jobs.filter(j=>!j.scheduled_date),noDate=addrs.filter(a=>!a.est_at&&!jobsOf(a).length),archNo=arch.filter(j=>!j.scheduled_date);
+  return `<div class="row between" style="margin-bottom:8px"><button class="btn ghost sm" onclick="FILT.ym='${shift(-1)}';route()">‹ Prev</button>
    <h2 style="margin:0">${first.toLocaleDateString('en-US',{month:'long',year:'numeric'})}</h2>
    <div class="row"><button class="btn ghost sm" onclick="FILT.ym=null;route()">Today</button><button class="btn ghost sm" onclick="FILT.ym='${shift(1)}';route()">Next ›</button></div></div>
   <div class="cal">${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>`<div class="cal-h">${d}</div>`).join('')}${days.map(cell).join('')}</div>
-  <p class="muted">Drag a job to another day to reschedule. Double-click a day to add a job. ${Object.entries(JOB_STATUS).map(([k,l])=>`<span style="border-left:4px solid ${JOB_COLOR[k]};padding-left:4px;margin-left:8px">${l}</span>`).join('')}</p>
-  ${unsched.length?`<div class="card"><h3>Not scheduled yet</h3>${unsched.map(j=>`<div class="cal-j" draggable="true" ondragstart="event.dataTransfer.setData('text',this.dataset.id)" data-id="${j.id}" onclick="location.hash='job/${j.id}'" style="display:inline-block;margin:3px">${esc(street(j.address)||clientName(j.client_id)||'Job')}</div>`).join('')}<p class="muted">Drag one onto a day to schedule it.</p></div>`:''}
-  ${(()=>{const rv=S.jobs.filter(j=>j.repeat_months&&j.status!=='canceled'&&!j.next_job_id).sort((a,b)=>(a.scheduled_date||'').localeCompare(b.scheduled_date||''));
-    return rv.length?`<div class="card"><h3>Recurring visits</h3>${rv.map(j=>`<p><a href="#job/${j.id}">${esc(street(j.address)||clientName(j.client_id))}</a>: next ${fmtDate(j.scheduled_date)||'not scheduled'} · every ${j.repeat_months} months</p>`).join('')}</div>`:''})()}`);
+  ${days.some(d=>d.slice(0,7)===ym&&(addrs.some(a=>a.est_at&&estDay(a)===d)||jobs.concat(arch).some(j=>j.scheduled_date===d)))?'':'<p class="muted cal-long">No jobs this month.</p>'}
+  <div class="row between" style="margin:8px 0 14px"><span class="muted desk">Drag a job to another day to reschedule. Double-click a day to add one. ${Object.entries(JOB_STATUS).map(([k,l])=>`<span style="border-left:4px solid ${JOB_COLOR[k]};padding-left:4px;margin-left:8px;white-space:nowrap">${l}</span>`).join(' ')}</span><span class="row">${tog('inv','Invoices due')}${tog('bills','Bills due')}</span></div>
+  ${undated.length+noDate.length+archNo.length?`<div class="card"><h3>No date yet</h3><div class="row" style="gap:6px;align-items:stretch">${undated.map(j=>chip(j,'margin:0')).join('')}
+   ${noDate.map(a=>`<div class="cal-j" onclick="location.hash='addr/${a.id}'" style="margin:0;border-left-color:${STAGE_COLOR[curStep(a)]}">${esc(street(a.address))}<small>${STAGES[curStep(a)]}</small></div>`).join('')}
+   ${archNo.map(j=>`<div class="cal-j gone" style="margin:0" onclick="archView('${j.id}')">${esc(street(j.address)||'Job')}<small>archived</small></div>`).join('')}</div>${undated.length?'<p class="muted" style="margin-bottom:0"><span class="desk">Drag an install onto a day to schedule it.</span></p>':''}</div>`:''}
+  ${(()=>{const rv=jobs.filter(j=>j.repeat_months&&j.status!=='canceled'&&!j.next_job_id).sort((a,b)=>(a.scheduled_date||'').localeCompare(b.scheduled_date||''));
+    return rv.length?`<div class="card"><h3>Recurring visits</h3>${rv.map(j=>`<p><a href="#job/${j.id}">${esc(street(j.address)||clientName(j.client_id))}</a>: next ${fmtDate(j.scheduled_date)||'not scheduled'} · every ${j.repeat_months} months</p>`).join('')}</div>`:''})()}`;
 }
 async function dropJob(e,d){e.preventDefault();const id=e.dataTransfer.getData('text');if(!id)return;try{await upd('jobs',id,{scheduled_date:d});toast('Moved to '+fmtDate(d));route()}catch(err){toast(err.message,true)}}
 async function newJob(date,fromDoc,clientId,addrId){
   const d=fromDoc&&fromDoc!=='undefined'?byId('documents',fromDoc):null,A=byId('addresses',addrId||d?.address_id);
   const c=d?byId('clients',d.client_id):clientId?byId('clients',clientId):A?byId('clients',A.client_id):null;
+  const tpl=byId('templates',A?.template_id);
   try{
-    const j=await ins('jobs',{scheduled_date:date||null,client_id:c?.id||null,address_id:A?.id||null,document_id:d?.id||null,address:A?.address||d?.job_address||c?.address||'',status:'scheduled',sub_price:num(byId('templates',A?.template_id)?.sub_price),
-      scope:d?(d.items||[]).map(i=>`${num(i.qty)} ${i.unit||''} ${i.desc}`.replace(/\s+/g,' ').trim()).join('\n'):'',
+    const j=await ins('jobs',{scheduled_date:date||null,client_id:c?.id||null,address_id:A?.id||null,document_id:d?.id||null,address:A?.address||d?.job_address||c?.address||'',status:'scheduled',sub_price:num(tpl?.sub_price),
+      scope:tpl?.scope&&(!d||tplSameItems(tpl,d))?tpl.scope:d?(d.items||[]).map(i=>`${num(i.qty)} ${i.unit||''} ${i.desc}`.replace(/\s+/g,' ').trim()).join('\n'):'',
       ...(MODE==='demo'?{upload_key:uid()}:{})});
     if(j.address)geocodeJob(j.id,true);
-    if(location.hash.startsWith('#addr/'))route();else location.hash='job/'+j.id;
+    if(location.hash.startsWith('#addr/'))route();else location.hash=A?'addr/'+A.id:'job/'+j.id;
   }catch(e){toast(e.message,true)}
 }
 async function geocodeJob(id,quiet){
@@ -1716,7 +1872,7 @@ async function approveJob(id){
 async function makeNextVisit(id){
   const j=byId('jobs',id);if(!j||!j.repeat_months||(j.next_job_id&&byId('jobs',j.next_job_id)))return;
   const base=j.scheduled_date||today(),x=new Date(base+'T12:00');x.setMonth(x.getMonth()+(+j.repeat_months));
-  const n=await ins('jobs',{client_id:j.client_id,address:j.address,lat:j.lat,lng:j.lng,scope:j.scope,notes:j.notes,scheduled_date:x.toLocaleDateString('en-CA'),status:'scheduled',sub_price:num(j.sub_price),repeat_months:j.repeat_months,vendor_id:j.vendor_id,...(MODE==='demo'?{upload_key:uid()}:{})});
+  const n=await ins('jobs',{client_id:j.client_id,address_id:j.address_id||null,address:j.address,lat:j.lat,lng:j.lng,scope:j.scope,notes:j.notes,scheduled_date:x.toLocaleDateString('en-CA'),status:'scheduled',sub_price:num(j.sub_price),repeat_months:j.repeat_months,vendor_id:j.vendor_id,...(MODE==='demo'?{upload_key:uid()}:{})});
   await upd('jobs',id,{next_job_id:n.id});toast('Next visit added for '+fmtDate(n.scheduled_date));
 }
 async function rejectJob(id){const n=prompt('What does the sub need to redo? (they will see this)');if(n===null)return;try{await upd('jobs',id,{status:'rejected',reject_note:n});toast('Sent back to the sub');route()}catch(e){toast(e.message,true)}}
@@ -1731,7 +1887,7 @@ async function emailClientPhotos(id){
 }
 function pagePhotos(){
   const ph=S.photos.filter(p=>p.marketing).sort((a,b)=>(b.created_at||'').localeCompare(a.created_at||''));
-  shell('photos',`<h1>Marketing photos</h1><p class="muted">Photos marked "Good for marketing" on a job. Download them for the website, Facebook or Google Business Profile.</p>
+  shell('photos',`<p><a href="#jobs">‹ All jobs</a></p><h1>Marketing photos</h1><p class="muted">Photos marked "Good for marketing" on a job. Download them for the website, Facebook or Google Business Profile.</p>
   <div class="ph-grid">${ph.map(p=>{const j=byId('jobs',p.job_id);return `<div class="ph"><a target="_blank" data-ph="${p.id}"><img data-ph="${p.id}" alt=""></a><div>${esc(j?.address||'')}</div><div class="muted">${fmtDate((p.created_at||'').slice(0,10))} · ${esc(p.kind||'')}</div>
    <div class="row"><button class="btn sm" onclick="downloadPhoto('${p.id}')">Download</button><button class="btn sm ghost" onclick="upd('photos','${p.id}',{marketing:false}).then(route)">Remove</button></div></div>`}).join('')||'<p class="muted">None yet. Tick "Good for marketing" under a job photo.</p>'}</div>`);
   loadPhotoUrls(ph);
