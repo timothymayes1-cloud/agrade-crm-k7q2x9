@@ -319,7 +319,7 @@ th[data-k=type],td:nth-child(5){min-width:150px}th[data-k=contact],td:nth-child(
 
 <script>
 const STATUSES=["Not called","No answer","Left voicemail","Talked","Interested","Partner signed","Not interested","Wrong number"];
-const TYPES=[["All","All"],["Permit","Permit leads"],["Builder","Builders"],["Property Manager","Property managers"],["Realtor","Realtors"],["Gutter Installer","Gutter installers"],["Pool Service","Pool service"],["Lawn Care","Lawn care"],["Irrigation","Irrigation"],["Solar","Solar"],["Fencing","Fencing"],["Landscaper","Landscapers"],["Pressure Washing","Pressure washing"],["Painter","Painters"],["Pest Control","Pest control"],["Roofer","Roofers"],["Home Inspector","Home inspectors"]];
+const TYPES=[["All","All"],["Permit","Permit leads"],["Builder","Builders"],["Property Manager","Property managers"],["Realtor","Realtors"],["Gutter Installer","Gutter installers"],["Pool Service","Pool service"],["Lawn Care","Lawn care"],["Irrigation","Irrigation"],["Solar","Solar"],["Fencing","Fencing"],["Landscaper","Landscapers"],["Pressure Washing","Pressure washing"],["Painter","Painters"],["Pest Control","Pest control"],["Roofer","Roofers"],["Home Inspector","Home inspectors"],["Other","Other"]];
 const SEED=[];
 
 function syncNotes(r){r.notes=r.log.map(e=>(e.t?e.t+" \u2013 ":"")+e.text).join("\n");}
