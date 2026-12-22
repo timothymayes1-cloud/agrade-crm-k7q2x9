@@ -12,7 +12,7 @@
 <link rel="manifest" href="../manifest.json">
 
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>A-Grade Team: Leads</title>
+<title>A-Grade Team: Affiliates</title>
 <meta name="claude:search" content="Call-list CRM for A-Grade Gutters, a Brevard County gutter company. Row-by-row card view with call button, status dropdown, stamped notes, and a sheet view, covering builders, property managers and realtors to call. Also called a dialer or lead tracker.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -60,7 +60,7 @@ header.top{background:var(--navy2)!important}
 .seg button{border:0;background:transparent;color:#cfdbea;padding:7px 14px;border-radius:8px;cursor:pointer;font-weight:600}
 .seg button.on{background:var(--yellow);color:var(--navy)}
 .spacer{flex:1}
-.dials{font-weight:600;color:#cfdbea;font-size:14px}
+.dials{white-space:nowrap;font-weight:600;color:#cfdbea;font-size:14px}
 .dials b{color:var(--yellow);font-size:20px;font-family:"Barlow Condensed";margin-left:4px}
 .toolbar{background:#fff;border-bottom:1px solid var(--line);padding:10px 18px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
@@ -286,8 +286,8 @@ th[data-k=type],td:nth-child(5){min-width:150px}th[data-k=contact],td:nth-child(
 </head>
 <body>
 
-<header class="team"><a class="tbrand" href="../#home"><div class="badge">A</div><div class="wm">A-GRADE<span>GUTTERS</span></div></a><nav class="sec"><a href="../#home" class=""><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></a><a href="./" class="on"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg><span>Sales</span></a><a href="../#jobs" class=""><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>Operations</span></a><a href="../#invoices" class=""><svg viewBox="0 0 24 24"><path d="M12 3v18M17 7H9.5a3 3 0 0 0 0 6h5a3 3 0 0 1 0 6H6"/></svg><span>Finance</span></a></nav><a class="gear " href="../#settings" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a></header>
-<nav class="subtabs"><a href="./" class="on">Leads</a><a href="../#followups" class="">Follow-ups</a><a href="../#estimates" class="">Estimates</a><a href="../#clients" class="">Clients</a></nav>
+<header class="team"><a class="tbrand" href="../#home"><div class="badge">A</div><div class="wm">A-GRADE<span>GUTTERS</span></div></a><nav class="sec"><a href="../#home" class=""><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></a><a href="./" class="on"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/></svg><span>People</span></a><a href="../#jobs" class=""><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>Jobs</span></a><a href="../#invoices" class=""><svg viewBox="0 0 24 24"><path d="M12 3v18M17 7H9.5a3 3 0 0 0 0 6h5a3 3 0 0 1 0 6H6"/></svg><span>Money</span></a></nav><a class="gear " href="../#settings" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a></header>
+<nav class="subtabs"><a href="./" class="on">Affiliates</a><a href="../#clients" class="">Clients</a><a href="../#vendors" class="">Vendors</a></nav>
 <header class="top">
   <div class="brand"></div>
   <div class="seg" id="viewSeg">
